@@ -189,6 +189,29 @@ describe.skipIf(!hasPython())('vibeyard-ctl client', () => {
     expect(fs.readdirSync(dir)).toEqual(['.enabled']);
   });
 
+  it.each([
+    [['new-session', '--name', 'w', '--model', 'claude-opus-5-5', '--effort', 'high', '--permission-mode', 'plan'], { action: 'new-session', name: 'w', model: 'claude-opus-5-5', effort: 'high', permissionMode: 'plan' }],
+  ])('maps %j to the protocol fields', async (argv, want) => {
+    fs.writeFileSync(path.join(dir, '.enabled'), '1');
+    const stop = startResponder();
+    const r = await new Promise<{ status: number | null; stdout: string }>((resolve) => {
+      const child = spawn(pythonBin, [pyFile, ...argv], { env: { ...process.env, ...ctlEnv() } });
+      let out = '';
+      child.stdout.on('data', (d) => (out += d));
+      child.on('close', (status) => resolve({ status, stdout: out }));
+    });
+    stop();
+    expect(r.status).toBe(0);
+    expect(JSON.parse(r.stdout).result.command).toEqual(want);
+  });
+
+  it('has no set command (options are chosen when a tab opens)', () => {
+    fs.writeFileSync(path.join(dir, '.enabled'), '1');
+    const r = run(['set', 's1', '--model', 'opus']);
+    expect(r.status).toBe(1);
+    expect(JSON.parse(r.stdout).error.code).toBe('invalid_request');
+  });
+
   it('rejects a prompt file over 64 KB before sending', () => {
     fs.writeFileSync(path.join(dir, '.enabled'), '1');
     const big = path.join(root, 'big.md');

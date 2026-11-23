@@ -3,6 +3,10 @@
 // unknown fields are dropped. new-session deliberately has no args/env: a
 // worker always runs with its project's saved defaults, so an agent cannot add
 // CLI flags (e.g. --dangerously-skip-permissions) or env (NODE_OPTIONS, PATH).
+// The only CLI options a caller can set are the named, per-value-validated ones
+// in ctl-options.ts (model, effort, permission mode), never raw flags.
+
+import { CTL_OPTION_NAMES, invalidCtlOptionValue, type CtlSessionOptions } from './ctl-options.js';
 
 export const CTL_PROTOCOL_VERSION = 1;
 export const CTL_MAX_REQUEST_BYTES = 128 * 1024;
@@ -17,7 +21,7 @@ export type CtlErrorCode =
   | 'unknown_project' | 'invalid_request' | 'unsupported' | 'timeout';
 
 export type CtlCommand =
-  | { action: 'new-session'; name: string; project?: string; prompt?: string; provider?: string; profile?: string; focus?: boolean }
+  | { action: 'new-session'; name: string; project?: string; prompt?: string; provider?: string; profile?: string; options?: CtlSessionOptions; focus?: boolean }
   | { action: 'rename'; sessionId: string; name: string }
   | { action: 'close'; sessionId: string }
   | { action: 'list'; project?: string; mine?: boolean };
@@ -38,6 +42,13 @@ export interface CtlListEntry {
   createdBy: string | null;
   createdAt: string;
   cost: { totalCostUsd: number } | null;
+  /** Options a ctl caller set with new-session ({} if none). */
+  requested: CtlSessionOptions;
+  /**
+   * What the running CLI last reported: model from the status line (display name, e.g. "Opus 5.5"),
+   * effort and permission mode from hook events. null until the tab has started and reported it.
+   */
+  actual: { model: string | null; effort: string | null; permissionMode: string | null };
   userRenamed: boolean;
 }
 
@@ -68,6 +79,19 @@ function bool(o: Record<string, unknown>, key: string): boolean | undefined {
   return v;
 }
 
+/** The named CLI options in a command, each checked by its own validator; undefined when none are given. */
+function options(o: Record<string, unknown>): CtlSessionOptions | undefined {
+  const out: CtlSessionOptions = {};
+  for (const name of CTL_OPTION_NAMES) {
+    const v = str(o, name, { max: 128, nonBlank: true });
+    if (v === undefined) continue;
+    const why = invalidCtlOptionValue(name, v);
+    if (why) throw new Invalid(why);
+    out[name] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 function defined<T extends object>(obj: T): T {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T;
 }
@@ -86,6 +110,7 @@ function parseCommand(c: Record<string, unknown>): CtlCommand {
         prompt: str(c, 'prompt', { max: CTL_MAX_PROMPT_CHARS }),
         provider: str(c, 'provider', { max: 64 }),
         profile: str(c, 'profile', { max: 256 }),
+        options: options(c),
         focus: bool(c, 'focus'),
       });
     case 'rename':

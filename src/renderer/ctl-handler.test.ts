@@ -10,12 +10,14 @@ let projects: ProjectRecord[];
 let deps: CtlHandlerDeps;
 let hook: Record<string, string>;
 let term: Record<string, { spawned: boolean; exited: boolean }>;
+let events: Record<string, any[]>;
 
 beforeEach(() => {
   hook = {};
   term = {};
+  events = {};
   projects = [
-    { id: 'p1', name: 'P1', path: '/repo/one', sessions: [session('tl'), session('w1', { createdBy: 'tl', cost: { totalCostUsd: 1.5 } as any }), session('mine-human')] } as unknown as ProjectRecord,
+    { id: 'p1', name: 'P1', path: '/repo/one', sessions: [session('tl'), session('w1', { createdBy: 'tl', ctlOptions: { model: 'claude-opus-5-5', effort: 'high' }, cost: { totalCostUsd: 1.5, model: 'Opus 5.5' } as any }), session('mine-human')] } as unknown as ProjectRecord,
     { id: 'p2', name: 'P2', path: '/repo/two', sessions: [session('other'), session('kanban', { type: 'kanban' } as any)] } as unknown as ProjectRecord,
   ];
   deps = {
@@ -36,6 +38,7 @@ beforeEach(() => {
     isKnownProvider: (id) => ['claude', 'codex', 'copilot', 'gemini'].includes(id),
     effectiveProvider: (requested) => requested ?? 'claude',
     profileProvider: (id) => ({ work: 'claude', cx: 'codex' } as Record<string, string>)[id],
+    inspectorEvents: (id) => events[id] ?? [],
   };
 });
 
@@ -84,6 +87,31 @@ describe('new-session', () => {
 
   it("(d) reports an unknown profile as \"unknown profile\" even with a provider", () => {
     expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', provider: 'codex', profile: 'nope' })).toEqual({ ok: false, error: { code: 'invalid_request', message: "unknown profile 'nope'" } });
+  });
+
+  it('passes named options through to the new session', () => {
+    events.tl = [{ permission_mode: 'manual' }];
+    expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', options: { model: 'claude-opus-5-5', effort: 'high', permissionMode: 'plan' } })).toMatchObject({ ok: true });
+    expect(vi.mocked(deps.addExternalSession).mock.calls[0][1]).toMatchObject({ ctlOptions: { model: 'claude-opus-5-5', effort: 'high', permissionMode: 'plan' } });
+  });
+
+  it("rejects a permission mode looser than the caller's own last-reported mode", () => {
+    events.tl = [{ hookEvent: 'SessionStart', permission_mode: 'acceptEdits' }, { permission_mode: 'plan' }];
+    expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', options: { permissionMode: 'acceptEdits' } }))
+      .toEqual({ ok: false, error: { code: 'invalid_request', message: "--permission-mode acceptEdits is looser than the calling tab's own mode (plan)" } });
+    expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', options: { permissionMode: 'plan' } }).ok).toBe(true);
+  });
+
+  it('allows only plan when the caller has not reported a mode yet', () => {
+    expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', options: { permissionMode: 'manual' } })).toMatchObject({ ok: false, error: { code: 'invalid_request' } });
+  });
+
+  it('rejects an option the provider that will run does not support, explicit or default, and creates nothing', () => {
+    const msg = "--model is not supported for provider 'codex'";
+    expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', provider: 'codex', options: { model: 'o3' } })).toEqual({ ok: false, error: { code: 'invalid_request', message: msg } });
+    deps.effectiveProvider = (requested) => requested ?? 'codex';
+    expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', options: { model: 'o3' } })).toEqual({ ok: false, error: { code: 'invalid_request', message: msg } });
+    expect(deps.addExternalSession).not.toHaveBeenCalled();
   });
 
   it('returns unknown_project when the caller no longer exists and no project is given', () => {
@@ -161,8 +189,32 @@ describe('list', () => {
     const rows = (r as { result: any[] }).result;
     expect(rows.map((x) => x.sessionId)).toEqual(['tl', 'w1', 'mine-human', 'other']); // kanban excluded
     expect(rows[0]).toMatchObject({ projectId: 'p1', status: 'working', createdBy: null, providerId: 'claude' });
-    expect(rows[1]).toMatchObject({ status: 'exited', createdBy: 'tl', cost: { totalCostUsd: 1.5 } });
-    expect(rows[2]).toMatchObject({ status: 'not_started', cost: null });
+    expect(rows[1]).toMatchObject({ status: 'exited', createdBy: 'tl', cost: { totalCostUsd: 1.5 }, requested: { model: 'claude-opus-5-5', effort: 'high' }, actual: { model: 'Opus 5.5', effort: null, permissionMode: null } });
+    expect(rows[2]).toMatchObject({ status: 'not_started', cost: null, requested: {}, actual: { model: null, effort: null, permissionMode: null } });
+  });
+
+  it('hides the persisted model of a tab that has not started yet, but keeps what was requested', () => {
+    const r = handleCtlCommand(deps, 'tl', { action: 'list', mine: true }) as { result: any[] };
+    expect(r.result[0]).toMatchObject({ sessionId: 'w1', status: 'not_started', requested: { model: 'claude-opus-5-5' }, actual: { model: null, effort: null, permissionMode: null } });
+  });
+
+  it('ignores values reported before the latest SessionStart (a previous run)', () => {
+    term.w1 = { spawned: true, exited: false };
+    events.w1 = [{ permission_mode: 'manual', effort: { level: 'max' } }, { hookEvent: 'SessionStart' }];
+    const r = handleCtlCommand(deps, 'tl', { action: 'list', mine: true }) as { result: any[] };
+    expect(r.result[0].actual).toMatchObject({ effort: null, permissionMode: null });
+  });
+
+  it('reports the latest effort and permission mode from hook events', () => {
+    term.w1 = { spawned: true, exited: false };
+    events.w1 = [
+      { permission_mode: 'manual', effort: { level: 'low' } },
+      { permission_mode: 'plan' },
+      { hookEvent: 'Notification' },
+      { effort: { level: 'high' } },
+    ];
+    const r = handleCtlCommand(deps, 'tl', { action: 'list', mine: true }) as { result: any[] };
+    expect(r.result[0].actual).toEqual({ model: 'Opus 5.5', effort: 'high', permissionMode: 'plan' });
   });
 
   it('filters with --mine and --project', () => {

@@ -38,6 +38,21 @@ class Parser(argparse.ArgumentParser):
     def error(self, message):
         fail("invalid_request", message)
 
+def add_options(p):
+    p.add_argument("--model")
+    p.add_argument("--effort")
+    p.add_argument("--permission-mode", dest="permission_mode")
+
+# client option -> protocol field
+OPTIONS = (("model", "model"), ("effort", "effort"), ("permission_mode", "permissionMode"))
+
+def copy_options(a, cmd):
+    for attr, key in OPTIONS:
+        v = getattr(a, attr, None)
+        if v is not None:
+            cmd[key] = v
+    return cmd
+
 def build_parser():
     p = Parser(prog="vibeyard-ctl", description="Control Vibeyard tabs from inside a Vibeyard tab.", epilog=WINDOWS_NOTE)
     sub = p.add_subparsers(dest="action")
@@ -49,6 +64,7 @@ def build_parser():
     g.add_argument("--prompt-file", help="read the prompt from this UTF-8 file (use it on Windows for special characters)")
     n.add_argument("--provider")
     n.add_argument("--profile")
+    add_options(n)
     n.add_argument("--focus", action="store_true")
     r = sub.add_parser("rename")
     r.add_argument("session_id")
@@ -74,6 +90,7 @@ def to_command(a):
             if len(prompt) > MAX_PROMPT:
                 fail("invalid_request", "prompt is longer than %d characters" % MAX_PROMPT)
             cmd["prompt"] = prompt
+        copy_options(a, cmd)
         for key in ("project", "provider", "profile"):
             v = getattr(a, key)
             if v is not None:

@@ -1,5 +1,6 @@
 import type { CliProviderCapabilities, Preferences, Profile, ProjectRecord, ProviderId, SessionRecord } from '../../shared/types.js';
 import { isAbsolutePath } from '../../shared/platform.js';
+import { ctlOptionArgs } from '../../shared/ctl-options.js';
 
 /** Resolve the provider id for a plan session: override → active session's → default → claude. */
 export function resolvePlanProvider(
@@ -11,15 +12,23 @@ export function resolvePlanProvider(
   return override ?? activeSession?.providerId ?? prefs.defaultProvider ?? 'claude';
 }
 
+/** Join args strings, skipping empty parts; undefined when nothing is left. */
+export function appendArgs(...parts: Array<string | undefined>): string | undefined {
+  return parts.filter(Boolean).join(' ').trim() || undefined;
+}
+
+/** The args a CLI session spawns with: its own args, then the flags for its vibeyard-ctl options (last, so they win). */
+export function sessionSpawnArgs(session: Pick<SessionRecord, 'args' | 'ctlOptions'>, providerId: ProviderId): string {
+  return appendArgs(session.args, ctlOptionArgs(providerId, session.ctlOptions)) ?? '';
+}
+
 /** Build the args string for a plan session: project default args + plan-mode flag (if enabled). */
 export function buildPlanSessionArgs(
   project: ProjectRecord,
   caps: CliProviderCapabilities | null | undefined,
   planMode: boolean,
 ): string | undefined {
-  const planArg = planMode ? (caps?.planModeArg ?? '') : '';
-  const base = project.defaultArgs ?? '';
-  return [base, planArg].filter(Boolean).join(' ').trim() || undefined;
+  return appendArgs(project.defaultArgs, planMode ? caps?.planModeArg : undefined);
 }
 
 /** Resolve the providerId used when creating a plain CLI session. */

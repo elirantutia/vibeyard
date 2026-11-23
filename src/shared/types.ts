@@ -1,3 +1,4 @@
+import type { CtlSessionOptions } from './ctl-options.js';
 // Shared type definitions used across main, preload, and renderer processes.
 
 import type { TeamDomain } from './team-config.js';
@@ -120,6 +121,8 @@ export interface SessionRecord {
   teamMemberId?: string;
   /** Persisted: id of the tab that created this session via external control (vibeyard-ctl). Grants that tab rename/close rights. */
   createdBy?: string;
+  /** Named CLI options a vibeyard-ctl caller set (see shared/ctl-options.ts); turned into flags at spawn. */
+  ctlOptions?: CtlSessionOptions;
   /** Persisted, sticky: which Profile backs this session's CLI config dir. Resume must reuse it. */
   profileId?: string;
   /** Transient: initial prompt to inject on first spawn. Not persisted. */
@@ -184,6 +187,8 @@ export interface ArchivedSession {
   teamMemberId?: string;
   /** Preserved so a resumed session reuses the same profile config dir (CLAUDE_CONFIG_DIR). */
   profileId?: string;
+  /** Carried over from the session so resume-from-history keeps the ctl caller's options. */
+  ctlOptions?: CtlSessionOptions;
   cost: {
     totalCostUsd: number;
     totalInputTokens: number;
@@ -628,6 +633,10 @@ export interface InspectorEvent {
   // Copied verbatim from the hook payload by INSPECTOR_FIELDS in claude-cli.ts.
   // Keep the two lists in step — a name here with no counterpart there is dead.
   tool_use_id?: string;
+  /** Present on every Claude hook event (e.g. "plan"); read by vibeyard-ctl `list`. */
+  permission_mode?: string;
+  /** Claude sends `{level}` on Stop and some other events; read by vibeyard-ctl `list`. */
+  effort?: { level?: string };
   duration_ms?: number;
   is_interrupt?: boolean;
   agent_id?: string;

@@ -36,6 +36,15 @@ describe('addExternalSession', () => {
     expect(project.activeSessionId).toBe(tl.id);
   });
 
+  it('stores ctl options on the session and leaves its args as the project defaults', () => {
+    const { project, tl } = setup();
+    project.defaultArgs = '--verbose';
+    const s = appState.addExternalSession(project.id, { name: 'w', createdBy: tl.id, focus: false, ctlOptions: { model: 'opus', effort: 'high' } })!;
+    expect(s.ctlOptions).toEqual({ model: 'opus', effort: 'high' });
+    expect(s.args).toBe('--verbose');
+    expect(appState.addExternalSession(project.id, { name: 'b', createdBy: tl.id, focus: false })!.ctlOptions).toBeUndefined();
+  });
+
   it('makes the new session active when focus is true', () => {
     const { project, tl } = setup();
     const s = appState.addExternalSession(project.id, { name: 'w', createdBy: tl.id, focus: true })!;

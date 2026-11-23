@@ -1,6 +1,8 @@
 import { appState, ProjectRecord } from '../state.js';
 import { isUnread, onChange as onUnreadChange } from '../session-unread.js';
 import type { ProviderId } from '../../shared/types.js';
+import { sessionSpawnArgs } from '../state/specialized-sessions.js';
+import type { CtlSessionOptions } from '../../shared/ctl-options.js';
 
 /** Config dir for a session's pinned profile (provider-matched), or undefined for default ~/.claude. */
 function sessionConfigDir(session: { profileId?: string }, providerId: ProviderId): string | undefined {
@@ -191,7 +193,7 @@ export function initSplitLayout(): void {
 }
 
 function onSessionAdded(data: unknown): void {
-  const { projectId, session } = data as { projectId: string; session: { id: string; type?: string; cliSessionId: string | null; providerId?: string; args?: string; envVars?: string; profileId?: string; cwd?: string; diffFilePath?: string; diffArea?: string; worktreePath?: string; fileReaderPath?: string; fileReaderLine?: number; browserTabUrl?: string } };
+  const { projectId, session } = data as { projectId: string; session: { id: string; type?: string; cliSessionId: string | null; providerId?: string; args?: string; ctlOptions?: CtlSessionOptions; envVars?: string; profileId?: string; cwd?: string; diffFilePath?: string; diffArea?: string; worktreePath?: string; fileReaderPath?: string; fileReaderLine?: number; browserTabUrl?: string } };
   // Resolve the session's own project, not the active one: external control
   // (vibeyard-ctl new-session) adds sessions to projects that are not in focus,
   // and the pane must get that project's cwd/id and its pending prompt.
@@ -230,7 +232,7 @@ function onSessionAdded(data: unknown): void {
     // Create and spawn immediately
     const cliProviderId = (session.providerId as ProviderId) || 'claude';
     const configDir = sessionConfigDir(session, cliProviderId);
-    createTerminalPane(session.id, project.path, session.cliSessionId, !!session.cliSessionId, session.args || '', cliProviderId, project.id, session.envVars || '', configDir);
+    createTerminalPane(session.id, project.path, session.cliSessionId, !!session.cliSessionId, sessionSpawnArgs(session, cliProviderId), cliProviderId, project.id, session.envVars || '', configDir);
     const pending = appState.consumePendingInitialPrompt(project.id, session.id);
     if (pending) {
       setPendingPrompt(session.id, pending);
@@ -340,7 +342,7 @@ export function renderLayout(): void {
       if (!getTerminalInstance(session.id)) {
         const cliProviderId = session.providerId || 'claude';
         const configDir = sessionConfigDir(session, cliProviderId);
-        createTerminalPane(session.id, project.path, session.cliSessionId, !!session.cliSessionId, session.args || '', cliProviderId, project.id, session.envVars || '', configDir);
+        createTerminalPane(session.id, project.path, session.cliSessionId, !!session.cliSessionId, sessionSpawnArgs(session, cliProviderId), cliProviderId, project.id, session.envVars || '', configDir);
       }
     }
   }
@@ -595,3 +597,4 @@ function showEmptyState(project: ProjectRecord | undefined): void {
 function removeEmptyState(): void {
   container.querySelector('.empty-state')?.remove();
 }
+

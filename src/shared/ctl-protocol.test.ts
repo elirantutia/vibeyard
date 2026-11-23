@@ -20,6 +20,38 @@ describe('parseCtlRequest', () => {
     });
   });
 
+  it.each(['opus', 'sonnet', 'claude-opus-5-5', 'claude-opus-5-5[1m]', 'us.anthropic.claude-sonnet-5-5-v1:0'])('accepts model %s', (model) => {
+    expect(parseCtlRequest(req({ action: 'new-session', name: 'n', model }))).toMatchObject({ ok: true, command: { options: { model } } });
+  });
+
+  it('collects model, effort and permissionMode into options, and leaves options out when none are given', () => {
+    expect(parseCtlRequest(req({ action: 'new-session', name: 'n', model: 'opus', effort: 'high', permissionMode: 'plan' })))
+      .toMatchObject({ ok: true, command: { options: { model: 'opus', effort: 'high', permissionMode: 'plan' } } });
+    const r = parseCtlRequest(req({ action: 'new-session', name: 'n' }));
+    expect(r.ok && 'options' in r.command).toBe(false);
+  });
+
+  it.each([
+    ['model with a leading dash (would be read as a flag)', { model: '--dangerously-skip-permissions' }],
+    ['model with whitespace (would split into extra args)', { model: 'opus --dangerously-skip-permissions' }],
+    ['model with a shell metacharacter', { model: 'opus;rm' }],
+    ['empty model', { model: '' }],
+    ['model over 128 characters', { model: 'a'.repeat(129) }],
+    ['unknown effort', { effort: 'extreme' }],
+    ['bypassPermissions', { permissionMode: 'bypassPermissions' }],
+    ['auto permission mode', { permissionMode: 'auto' }],
+    ['dontAsk permission mode', { permissionMode: 'dontAsk' }],
+    ['non-string option', { effort: 3 }],
+  ])('rejects %s with invalid_request', (_label, opts) => {
+    const r = parseCtlRequest(req({ action: 'new-session', name: 'n', ...opts }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe('invalid_request');
+  });
+
+  it('has no set action', () => {
+    expect(parseCtlRequest(req({ action: 'set', sessionId: 's1', model: 'opus' }))).toMatchObject({ ok: false, error: { code: 'invalid_request' } });
+  });
+
   it('accepts rename, close and list', () => {
     expect(parseCtlRequest(req({ action: 'rename', sessionId: 's1', name: 'n' }))).toMatchObject({ ok: true, command: { action: 'rename', sessionId: 's1', name: 'n' } });
     expect(parseCtlRequest(req({ action: 'close', sessionId: 's1' }))).toMatchObject({ ok: true, command: { action: 'close', sessionId: 's1' } });

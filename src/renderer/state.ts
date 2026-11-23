@@ -1,3 +1,4 @@
+import type { CtlSessionOptions } from '../shared/ctl-options.js';
 import type { VibeyardApi } from './types.js';
 import type { SessionRecord, ProjectRecord, Preferences, PersistedState, ArchivedSession, ProviderId, CostInfo, ContextWindowInfo, InitialContextSnapshot, ReadinessResult, ReadinessSnapshot, TeamMember, TeamData, Profile, OverviewLayout } from '../shared/types.js';
 import { getProviderCapabilities, getProviderAvailabilitySnapshot } from './provider-availability.js';
@@ -70,11 +71,12 @@ export type { SessionRecord, ProjectRecord, Preferences, PersistedState, Archive
 export const MAX_SESSION_NAME_LENGTH = 60;
 export const MAX_PROJECT_NAME_LENGTH = 80;
 
-/** No args/env on purpose: an external worker always runs with the project's saved defaults. */
+/** No args/env on purpose: an external worker runs with the project's saved defaults plus only the named ctl options. */
 export interface ExternalSessionOpts {
   name: string;
   providerId?: ProviderId;
   profileId?: string;
+  ctlOptions?: CtlSessionOptions;
   initialPrompt?: string;
   createdBy: string;
   focus: boolean;
@@ -423,6 +425,7 @@ class AppState {
       }),
       userRenamed: true,
       createdBy: opts.createdBy,
+      ...(opts.ctlOptions ? { ctlOptions: { ...opts.ctlOptions } } : {}),
       // Claude also takes the tab name as its own session name (claude --name), so
       // ListAgents/SendMessage address the worker by it. Other providers ignore it.
       pendingCliName: name,
