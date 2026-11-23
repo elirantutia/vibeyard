@@ -205,6 +205,18 @@ describe('list', () => {
     expect(r.result[0].actual).toMatchObject({ effort: null, permissionMode: null });
   });
 
+  it("reports Claude's 'default' mode as manual, and ignores subagent events", () => {
+    term.w1 = { spawned: true, exited: false };
+    events.w1 = [{ permission_mode: 'default' }, { agent_id: 'sub1', permission_mode: 'acceptEdits', effort: { level: 'max' } }];
+    const r = handleCtlCommand(deps, 'tl', { action: 'list', mine: true }) as { result: any[] };
+    expect(r.result[0].actual).toMatchObject({ effort: null, permissionMode: 'manual' });
+  });
+
+  it("bounds by the caller's own mode, not its subagents'", () => {
+    events.tl = [{ permission_mode: 'plan' }, { agent_id: 'sub1', permission_mode: 'acceptEdits' }];
+    expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', options: { permissionMode: 'acceptEdits' } })).toMatchObject({ ok: false, error: { code: 'invalid_request' } });
+  });
+
   it('reports the latest effort and permission mode from hook events', () => {
     term.w1 = { spawned: true, exited: false };
     events.w1 = [

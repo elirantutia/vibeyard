@@ -44,6 +44,7 @@ export function archiveSession(project: ProjectRecord, session: SessionRecord): 
     }
     // Always sync (not just when truthy) so clearing a session's profile is reflected.
     project.sessionHistory[existingIndex].profileId = archived.profileId;
+    project.sessionHistory[existingIndex].ctlOptions = archived.ctlOptions;
   } else {
     project.sessionHistory.push(archived);
   }

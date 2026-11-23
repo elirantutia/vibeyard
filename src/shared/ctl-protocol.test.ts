@@ -20,7 +20,7 @@ describe('parseCtlRequest', () => {
     });
   });
 
-  it.each(['opus', 'sonnet', 'claude-opus-5-5', 'claude-opus-5-5[1m]', 'us.anthropic.claude-sonnet-5-5-v1:0'])('accepts model %s', (model) => {
+  it.each(['opus', 'sonnet', 'claude-opus-5-5', 'claude-opus-5-5[1m]', 'us.anthropic.claude-sonnet-5-5-v1:0', 'claude-opus-4@20250514', 'arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-sonnet-5-5-v1:0'])('accepts model %s', (model) => {
     expect(parseCtlRequest(req({ action: 'new-session', name: 'n', model }))).toMatchObject({ ok: true, command: { options: { model } } });
   });
 

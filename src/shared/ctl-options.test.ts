@@ -8,6 +8,13 @@ describe('ctl options', () => {
     expect(ctlOptionArgs('claude', undefined)).toBeUndefined();
   });
 
+  it('drops stored values that fail validation instead of rendering them', () => {
+    expect(ctlOptionArgs('claude', { model: 'x&calc.exe', effort: 'high' })).toBe('--effort high');
+    expect(ctlOptionArgs('claude', { model: '--dangerously-skip-permissions' })).toBeUndefined();
+    expect(ctlOptionArgs('claude', { permissionMode: 'bypassPermissions' })).toBeUndefined();
+    expect(ctlOptionArgs('claude', { model: 42 as unknown as string })).toBeUndefined();
+  });
+
   it('renders no flags for a provider without a mapping', () => {
     expect(ctlOptionArgs('codex', { model: 'o3' })).toBeUndefined();
   });

@@ -122,6 +122,14 @@ describe('ctl options through history', () => {
     expect(buildResumedSession(archived).ctlOptions).toEqual({ model: 'opus', effort: 'high' });
   });
 
+  it('syncs ctl options onto an existing history entry with the same cliSessionId', () => {
+    const project = makeProject();
+    archiveSession(project, makeSession({ cliSessionId: 'cli-share' }));
+    archiveSession(project, makeSession({ cliSessionId: 'cli-share', ctlOptions: { model: 'opus' } }));
+    expect(project.sessionHistory).toHaveLength(1);
+    expect(project.sessionHistory![0].ctlOptions).toEqual({ model: 'opus' });
+  });
+
   it('adds no ctlOptions key for a session without them', () => {
     const project = makeProject();
     archiveSession(project, makeSession());

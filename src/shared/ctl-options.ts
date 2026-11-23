@@ -70,11 +70,19 @@ export const CTL_PROVIDER_OPTIONS: Readonly<Record<string, Partial<Record<CtlOpt
   },
 };
 
+/**
+ * The options that are set and valid. Stored options come back from state.json, so they are
+ * re-checked here rather than trusted: a hand-edited value must never reach the spawn line
+ * (on Windows a `.cmd` CLI is started through cmd.exe).
+ */
 function setOptions(options: CtlSessionOptions | undefined): Array<[CtlOptionName, string]> {
-  return CTL_OPTION_NAMES.flatMap((n) => (options?.[n] ? [[n, options[n]!] as [CtlOptionName, string]] : []));
+  return CTL_OPTION_NAMES.flatMap((n) => {
+    const v = options?.[n];
+    return typeof v === 'string' && v && !invalidCtlOptionValue(n, v) ? [[n, v] as [CtlOptionName, string]] : [];
+  });
 }
 
-/** Why these options can't be used with this provider, or null when all can. */
+/** Why these (already validated) options can't be used with this provider, or null when all can. */
 export function unsupportedCtlOptions(providerId: string, options: CtlSessionOptions): string | null {
   const map = CTL_PROVIDER_OPTIONS[providerId] ?? {};
   for (const [name] of setOptions(options)) {

@@ -51,9 +51,14 @@ function findSession(deps: CtlHandlerDeps, sessionId: string): { project: Projec
   return undefined;
 }
 
-/** The last value a hook event of the current run (since the latest SessionStart) reported for a field, or null. */
+/**
+ * The last value the tab's main agent reported for a field in the current run (since the latest
+ * SessionStart), or null. Subagent events (agent_id set) are skipped: they carry the subagent's
+ * own mode, not the tab's.
+ */
 function lastReported(events: InspectorEvent[], pick: (e: InspectorEvent) => string | undefined): string | null {
   for (let i = events.length - 1; i >= 0; i--) {
+    if (events[i].agent_id) continue;
     const v = pick(events[i]);
     if (v) return v;
     if (events[i].hookEvent === 'SessionStart') break;
@@ -68,7 +73,8 @@ function actualOptions(deps: CtlHandlerDeps, s: SessionRecord, status: CtlSessio
   return {
     model: s.cost?.model || null,
     effort: lastReported(events, (e) => e.effort?.level),
-    permissionMode: lastReported(events, (e) => e.permission_mode),
+    // Claude reports manual mode as 'default'; show it under the name callers pass.
+    permissionMode: lastReported(events, (e) => (e.permission_mode === 'default' ? 'manual' : e.permission_mode)),
   };
 }
 

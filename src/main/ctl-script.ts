@@ -39,7 +39,7 @@ class Parser(argparse.ArgumentParser):
         fail("invalid_request", message)
 
 def add_options(p):
-    p.add_argument("--model")
+    p.add_argument("--model", help="model id or alias; quote ids with [ ] in bash, e.g. 'claude-opus-5-5[1m]'")
     p.add_argument("--effort")
     p.add_argument("--permission-mode", dest="permission_mode")
 
