@@ -32,7 +32,7 @@ import { listProfiles as listChromeProfiles, runImport as runChromeImport, clear
 import type { ChromeImportOptions, ChromeImportProgress, ClipboardSource, DeepSearchScope } from '../shared/types';
 import { getStatusLineConsent, shouldWarnStatusLine } from './settings-guard';
 import { buildVibeyardignoreMatcher } from './vibeyardignore';
-import { setCloseConfirmed } from './close-state';
+import { setCloseConfirmed, setRendererHealthy } from './close-state';
 import { provisionProfileDir } from './profiles';
 import { getKeychainIsolationStatus } from './claude-keychain';
 
@@ -895,6 +895,9 @@ export function registerIpcHandlers(): void {
   ipcMain.on('ctl:setEnabled', (_event, enabled: boolean) => {
     if (enabled) ctlServer?.start(); else ctlServer?.stop();
   });
-  ipcMain.on('ctl:rendererReady', () => ctlServer?.onRendererReady());
+  ipcMain.on('ctl:rendererReady', () => {
+    setRendererHealthy(true);
+    ctlServer?.onRendererReady();
+  });
   ipcMain.on('ctl:reply', (_event, reqId: string, result: CtlResult) => ctlServer?.reply(reqId, result));
 }
