@@ -3,8 +3,21 @@
 // unknown fields are dropped. new-session deliberately has no args/env: a
 // worker always runs with its project's saved defaults, so an agent cannot add
 // CLI flags (e.g. --dangerously-skip-permissions) or env (NODE_OPTIONS, PATH).
+// The only CLI options a caller can set are the named, per-value-validated ones
+// in ctl-options.ts (model, effort, permission mode), never raw flags.
 
-export const CTL_PROTOCOL_VERSION = 1;
+import { CTL_OPTION_NAMES, invalidCtlOptionValue, type CtlSessionOptions } from './ctl-options.js';
+
+/**
+ * v2 = v1 plus the named new-session options. The client sends v2 only when a request carries
+ * options, so an instance that predates them rejects it ("unsupported protocol version") instead
+ * of dropping the options; plain requests stay v1 and work against every instance.
+ */
+export const CTL_PROTOCOL_VERSION = 2;
+/** What a request without named options is sent as, so every instance accepts it. */
+export const CTL_BASE_PROTOCOL_VERSION = 1;
+export const CTL_SUPPORTED_PROTOCOL_VERSIONS: readonly unknown[] = Array.from(
+  { length: CTL_PROTOCOL_VERSION - CTL_BASE_PROTOCOL_VERSION + 1 }, (_, i) => CTL_BASE_PROTOCOL_VERSION + i);
 export const CTL_MAX_REQUEST_BYTES = 128 * 1024;
 export const CTL_MAX_PROMPT_CHARS = 64 * 1024;
 export const CTL_MAX_NAME_CHARS = 200;
@@ -17,7 +30,7 @@ export type CtlErrorCode =
   | 'unknown_project' | 'invalid_request' | 'unsupported' | 'timeout';
 
 export type CtlCommand =
-  | { action: 'new-session'; name: string; project?: string; prompt?: string; provider?: string; profile?: string; focus?: boolean }
+  | { action: 'new-session'; name: string; project?: string; prompt?: string; provider?: string; profile?: string; options?: CtlSessionOptions; focus?: boolean }
   | { action: 'rename'; sessionId: string; name: string }
   | { action: 'close'; sessionId: string }
   | { action: 'list'; project?: string; mine?: boolean };
@@ -38,6 +51,13 @@ export interface CtlListEntry {
   createdBy: string | null;
   createdAt: string;
   cost: { totalCostUsd: number } | null;
+  /** Options a ctl caller set with new-session ({} if none). */
+  requested: CtlSessionOptions;
+  /**
+   * What the running CLI last reported: model from the status line (display name, e.g. "Opus 5.5"),
+   * effort and permission mode from hook events. null until the tab has started and reported it.
+   */
+  actual: { model: string | null; effort: string | null; permissionMode: string | null };
   userRenamed: boolean;
 }
 
@@ -68,6 +88,19 @@ function bool(o: Record<string, unknown>, key: string): boolean | undefined {
   return v;
 }
 
+/** The named CLI options in a command, each checked by its own validator; undefined when none are given. */
+function options(o: Record<string, unknown>): CtlSessionOptions | undefined {
+  const out: CtlSessionOptions = {};
+  for (const name of CTL_OPTION_NAMES) {
+    const v = str(o, name, { max: 128, nonBlank: true });
+    if (v === undefined) continue;
+    const why = invalidCtlOptionValue(name, v);
+    if (why) throw new Invalid(why);
+    out[name] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 function defined<T extends object>(obj: T): T {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T;
 }
@@ -86,6 +119,7 @@ function parseCommand(c: Record<string, unknown>): CtlCommand {
         prompt: str(c, 'prompt', { max: CTL_MAX_PROMPT_CHARS }),
         provider: str(c, 'provider', { max: 64 }),
         profile: str(c, 'profile', { max: 256 }),
+        options: options(c),
         focus: bool(c, 'focus'),
       });
     case 'rename':
@@ -109,7 +143,7 @@ export function parseCtlRequest(raw: string): Parsed {
     try { data = JSON.parse(raw); } catch { throw new Invalid('request is not valid JSON'); }
     if (!data || typeof data !== 'object') throw new Invalid('request must be a JSON object');
     const o = data as Record<string, unknown>;
-    if (o.v !== CTL_PROTOCOL_VERSION) throw new Invalid(`unsupported protocol version '${String(o.v)}'`);
+    if (!CTL_SUPPORTED_PROTOCOL_VERSIONS.includes(o.v)) throw new Invalid(`unsupported protocol version '${String(o.v)}'`);
     if (typeof o.token !== 'string' || o.token === '') throw new Invalid('missing token');
     if (!o.command || typeof o.command !== 'object') throw new Invalid('missing command');
     return { ok: true, token: o.token, command: parseCommand(o.command as Record<string, unknown>) };

@@ -33,7 +33,7 @@ vi.mock('../provider-availability.js', () => ({
 }));
 
 import { appState, _resetForTesting } from '../state';
-import { resolveProfile, resolveProjectFilePath } from './specialized-sessions.js';
+import { resolveProfile, resolveProjectFilePath, sessionSpawnArgs, appendArgs } from './specialized-sessions.js';
 import type { Profile, ProjectRecord } from '../../shared/types.js';
 import { getCost } from '../session-cost.js';
 const mockGetCost = vi.mocked(getCost);
@@ -297,3 +297,22 @@ describe('removeProfile reference cleanup', () => {
   });
 });
 
+
+describe('sessionSpawnArgs', () => {
+  it('appends the ctl option flags after the session args, so they win over a project --model', () => {
+    expect(sessionSpawnArgs({ args: '--model sonnet --verbose', ctlOptions: { model: 'opus', permissionMode: 'plan' } }, 'claude'))
+      .toBe('--model sonnet --verbose --model opus --permission-mode plan');
+  });
+
+  it('is the plain args, or empty, without ctl options', () => {
+    expect(sessionSpawnArgs({ args: '--verbose' }, 'claude')).toBe('--verbose');
+    expect(sessionSpawnArgs({}, 'claude')).toBe('');
+  });
+});
+
+describe('appendArgs', () => {
+  it('skips empty parts and returns undefined when nothing is left', () => {
+    expect(appendArgs('a', undefined, '', 'b')).toBe('a b');
+    expect(appendArgs(undefined, '')).toBeUndefined();
+  });
+});

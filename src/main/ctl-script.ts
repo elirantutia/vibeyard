@@ -9,6 +9,7 @@ import * as path from 'path';
 import { isWin } from './platform';
 import { getPythonCmd } from './python-bin';
 import { CTL_BIN_DIR, CTL_COMMAND_PATH } from './ctl-paths';
+import { CTL_BASE_PROTOCOL_VERSION, CTL_PROTOCOL_VERSION } from '../shared/ctl-protocol';
 
 export function buildCtlPython(): string {
   return String.raw`#!/usr/bin/env python3
@@ -38,6 +39,21 @@ class Parser(argparse.ArgumentParser):
     def error(self, message):
         fail("invalid_request", message)
 
+def add_options(p):
+    p.add_argument("--model", help="model id or alias; quote ids with [ ] in bash, e.g. 'claude-opus-5-5[1m]'")
+    p.add_argument("--effort")
+    p.add_argument("--permission-mode", dest="permission_mode")
+
+# client option -> protocol field
+OPTIONS = (("model", "model"), ("effort", "effort"), ("permission_mode", "permissionMode"))
+
+def copy_options(a, cmd):
+    for attr, key in OPTIONS:
+        v = getattr(a, attr, None)
+        if v is not None:
+            cmd[key] = v
+    return cmd
+
 def build_parser():
     p = Parser(prog="vibeyard-ctl", description="Control Vibeyard tabs from inside a Vibeyard tab.", epilog=WINDOWS_NOTE)
     sub = p.add_subparsers(dest="action")
@@ -49,6 +65,7 @@ def build_parser():
     g.add_argument("--prompt-file", help="read the prompt from this UTF-8 file (use it on Windows for special characters)")
     n.add_argument("--provider")
     n.add_argument("--profile")
+    add_options(n)
     n.add_argument("--focus", action="store_true")
     r = sub.add_parser("rename")
     r.add_argument("session_id")
@@ -74,6 +91,7 @@ def to_command(a):
             if len(prompt) > MAX_PROMPT:
                 fail("invalid_request", "prompt is longer than %d characters" % MAX_PROMPT)
             cmd["prompt"] = prompt
+        copy_options(a, cmd)
         for key in ("project", "provider", "profile"):
             v = getattr(a, key)
             if v is not None:
@@ -123,7 +141,9 @@ def main():
     res = os.path.join(COMMANDS_DIR, req_id + ".result.json")
     tmp = req + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"v": 1, "token": token, "command": command}, f, ensure_ascii=False)
+        # v2 only when options are set: an older instance rejects it instead of dropping them.
+        version = ${CTL_PROTOCOL_VERSION} if any(key in command for _, key in OPTIONS) else ${CTL_BASE_PROTOCOL_VERSION}
+        json.dump({"v": version, "token": token, "command": command}, f, ensure_ascii=False)
     os.replace(tmp, req)
     deadline = time.time() + timeout_seconds()
     while time.time() < deadline:

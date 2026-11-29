@@ -678,6 +678,10 @@ describe('installHooks', () => {
     for (const field of ['notification_type', 'new_cwd', 'teammate_name', 'task_subject', 'action']) {
       expect(body).toContain(`"${field}"`);
     }
+    // Read by vibeyard-ctl (list `actual`, the --permission-mode caller bound), not the timeline.
+    for (const field of ['permission_mode', 'effort']) {
+      expect(body).toContain(`"${field}"`);
+    }
     // Captured fields are limited to what something actually reads — there is no
     // generic payload viewer, so an unread field is written, parsed, IPC'd and
     // typed for nothing.

@@ -184,6 +184,10 @@ const INSPECTOR_FIELDS = [
   'worktree_path', 'file_path', 'event', 'new_cwd',
   // MCP elicitation
   'mcp_server_name', 'action',
+  // session settings, read by vibeyard-ctl list and its --permission-mode caller bound (verified
+  // on 2.1.325: permission_mode on every event, effort as {level} on Stop). Unlike cwd these are
+  // not constant: both change mid-session (shift+tab, /effort) and ctl needs the latest value.
+  'permission_mode', 'effort',
 ] as const;
 
 /**

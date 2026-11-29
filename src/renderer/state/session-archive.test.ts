@@ -112,3 +112,38 @@ describe('teamMemberId propagation', () => {
     expect(session.teamMemberId).toBe('member-99');
   });
 });
+
+describe('ctl options through history', () => {
+  it('archives a session’s ctl options and restores them on resume', () => {
+    const project = makeProject();
+    archiveSession(project, makeSession({ ctlOptions: { model: 'opus', effort: 'high' } }));
+    const archived = project.sessionHistory![project.sessionHistory!.length - 1];
+    expect(archived.ctlOptions).toEqual({ model: 'opus', effort: 'high' });
+    expect(buildResumedSession(archived).ctlOptions).toEqual({ model: 'opus', effort: 'high' });
+  });
+
+  it('syncs ctl options onto an existing history entry with the same cliSessionId', () => {
+    const project = makeProject();
+    archiveSession(project, makeSession({ cliSessionId: 'cli-share' }));
+    archiveSession(project, makeSession({ cliSessionId: 'cli-share', ctlOptions: { model: 'opus' } }));
+    expect(project.sessionHistory).toHaveLength(1);
+    expect(project.sessionHistory![0].ctlOptions).toEqual({ model: 'opus' });
+  });
+
+  it('clears stored ctl options when the same CLI session is archived again without them (last run wins, like profileId)', () => {
+    const project = makeProject();
+    archiveSession(project, makeSession({ cliSessionId: 'cli-share', ctlOptions: { model: 'opus' } }));
+    archiveSession(project, makeSession({ cliSessionId: 'cli-share' }));
+    expect(project.sessionHistory).toHaveLength(1);
+    expect(project.sessionHistory![0].ctlOptions).toBeUndefined();
+    expect(buildResumedSession(project.sessionHistory![0]).ctlOptions).toBeUndefined();
+  });
+
+  it('adds no ctlOptions key for a session without them', () => {
+    const project = makeProject();
+    archiveSession(project, makeSession());
+    const archived = project.sessionHistory![project.sessionHistory!.length - 1];
+    expect('ctlOptions' in archived).toBe(false);
+    expect('ctlOptions' in buildResumedSession(archived)).toBe(false);
+  });
+});

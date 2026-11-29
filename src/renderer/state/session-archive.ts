@@ -19,6 +19,7 @@ export function archiveSession(project: ProjectRecord, session: SessionRecord): 
     closedAt: new Date().toISOString(),
     teamMemberId: session.teamMemberId,
     profileId: session.profileId,
+    ...(session.ctlOptions ? { ctlOptions: { ...session.ctlOptions } } : {}),
     cost: costInfo ? {
       totalCostUsd: costInfo.totalCostUsd,
       totalInputTokens: costInfo.totalInputTokens,
@@ -43,6 +44,7 @@ export function archiveSession(project: ProjectRecord, session: SessionRecord): 
     }
     // Always sync (not just when truthy) so clearing a session's profile is reflected.
     project.sessionHistory[existingIndex].profileId = archived.profileId;
+    project.sessionHistory[existingIndex].ctlOptions = archived.ctlOptions;
   } else {
     project.sessionHistory.push(archived);
   }
@@ -67,6 +69,7 @@ export function buildResumedSession(archived: ArchivedSession): SessionRecord {
     createdAt: new Date().toISOString(),
     teamMemberId: archived.teamMemberId,
     profileId: archived.profileId,
+    ...(archived.ctlOptions ? { ctlOptions: { ...archived.ctlOptions } } : {}),
   };
 }
 
