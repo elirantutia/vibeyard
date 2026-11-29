@@ -94,7 +94,7 @@ vi.stubGlobal('document', {
 vi.stubGlobal('window', { addEventListener: vi.fn() });
 vi.stubGlobal('requestAnimationFrame', (cb: () => void) => { rafQueue.push(cb); return rafQueue.length; });
 
-const { initSplitLayout } = await import('./split-layout.js');
+const { initSplitLayout, renderLayout } = await import('./split-layout.js');
 initSplitLayout();
 
 function flushRaf(): void {
@@ -192,6 +192,26 @@ describe('onSessionAdded', () => {
     expect(terminal.hideAllPanes).toHaveBeenCalled(); // renderLayout ran
     expect(terminal.spawnTerminal).toHaveBeenCalledWith('s1');
     expect(terminal.fitAllVisible).toHaveBeenCalled();
+  });
+
+  // Both createTerminalPane call sites must spawn with sessionSpawnArgs, the only place a
+  // vibeyard-ctl tab's named options become CLI flags (after the session's own args, so they win).
+  const ctlSession = () => ({ id: 'w1', cliSessionId: null, providerId: 'claude', args: '--verbose', ctlOptions: { model: 'opus', permissionMode: 'plan' } });
+
+  it('spawns a session-added pane with its args plus its ctl options', () => {
+    const session = ctlSession();
+    other.sessions.push(session);
+    handlers['session-added']({ projectId: other.id, session });
+    expect(terminal.createTerminalPane.mock.calls[0][4]).toBe('--verbose --model opus --permission-mode plan');
+  });
+
+  it('spawns a pane created by renderLayout with its args plus its ctl options', () => {
+    const session = ctlSession();
+    active.sessions.push(session);
+    active.activeSessionId = 'w1';
+    renderLayout();
+    expect(terminal.createTerminalPane).toHaveBeenCalledTimes(1);
+    expect(terminal.createTerminalPane.mock.calls[0][4]).toBe('--verbose --model opus --permission-mode plan');
   });
 
   it('ignores a session for a project that no longer exists', () => {

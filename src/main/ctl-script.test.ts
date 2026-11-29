@@ -203,6 +203,8 @@ describe.skipIf(!hasPython())('vibeyard-ctl client', () => {
     stop();
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).result.command).toEqual(want);
+    // v2 so an instance that predates the options rejects them instead of dropping them.
+    expect(JSON.parse(r.stdout).result.v).toBe(2);
   });
 
   it('has no set command (options are chosen when a tab opens)', () => {

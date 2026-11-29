@@ -8,7 +8,16 @@
 
 import { CTL_OPTION_NAMES, invalidCtlOptionValue, type CtlSessionOptions } from './ctl-options.js';
 
-export const CTL_PROTOCOL_VERSION = 1;
+/**
+ * v2 = v1 plus the named new-session options. The client sends v2 only when a request carries
+ * options, so an instance that predates them rejects it ("unsupported protocol version") instead
+ * of dropping the options; plain requests stay v1 and work against every instance.
+ */
+export const CTL_PROTOCOL_VERSION = 2;
+/** What a request without named options is sent as, so every instance accepts it. */
+export const CTL_BASE_PROTOCOL_VERSION = 1;
+export const CTL_SUPPORTED_PROTOCOL_VERSIONS: readonly unknown[] = Array.from(
+  { length: CTL_PROTOCOL_VERSION - CTL_BASE_PROTOCOL_VERSION + 1 }, (_, i) => CTL_BASE_PROTOCOL_VERSION + i);
 export const CTL_MAX_REQUEST_BYTES = 128 * 1024;
 export const CTL_MAX_PROMPT_CHARS = 64 * 1024;
 export const CTL_MAX_NAME_CHARS = 200;
@@ -134,7 +143,7 @@ export function parseCtlRequest(raw: string): Parsed {
     try { data = JSON.parse(raw); } catch { throw new Invalid('request is not valid JSON'); }
     if (!data || typeof data !== 'object') throw new Invalid('request must be a JSON object');
     const o = data as Record<string, unknown>;
-    if (o.v !== CTL_PROTOCOL_VERSION) throw new Invalid(`unsupported protocol version '${String(o.v)}'`);
+    if (!CTL_SUPPORTED_PROTOCOL_VERSIONS.includes(o.v)) throw new Invalid(`unsupported protocol version '${String(o.v)}'`);
     if (typeof o.token !== 'string' || o.token === '') throw new Invalid('missing token');
     if (!o.command || typeof o.command !== 'object') throw new Invalid('missing command');
     return { ok: true, token: o.token, command: parseCommand(o.command as Record<string, unknown>) };

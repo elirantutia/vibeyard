@@ -20,6 +20,15 @@ describe('parseCtlRequest', () => {
     });
   });
 
+  it('accepts a model id of exactly 128 characters', () => {
+    const model = 'a'.repeat(128);
+    expect(parseCtlRequest(req({ action: 'new-session', name: 'n', model }))).toMatchObject({ ok: true, command: { options: { model } } });
+  });
+
+  it.each([1, 2])('accepts protocol version %s (v2 = a request carrying named options)', (v) => {
+    expect(parseCtlRequest(req({ action: 'new-session', name: 'n', model: 'opus' }, { v }))).toMatchObject({ ok: true, command: { options: { model: 'opus' } } });
+  });
+
   it.each(['opus', 'sonnet', 'claude-opus-5-5', 'claude-opus-5-5[1m]', 'us.anthropic.claude-sonnet-5-5-v1:0', 'claude-opus-4@20250514', 'arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-sonnet-5-5-v1:0'])('accepts model %s', (model) => {
     expect(parseCtlRequest(req({ action: 'new-session', name: 'n', model }))).toMatchObject({ ok: true, command: { options: { model } } });
   });
@@ -28,6 +37,7 @@ describe('parseCtlRequest', () => {
     expect(parseCtlRequest(req({ action: 'new-session', name: 'n', model: 'opus', effort: 'high', permissionMode: 'plan' })))
       .toMatchObject({ ok: true, command: { options: { model: 'opus', effort: 'high', permissionMode: 'plan' } } });
     const r = parseCtlRequest(req({ action: 'new-session', name: 'n' }));
+    expect(r.ok).toBe(true);
     expect(r.ok && 'options' in r.command).toBe(false);
   });
 
@@ -60,7 +70,8 @@ describe('parseCtlRequest', () => {
 
   it.each([
     ['not json', '{'],
-    ['wrong version', JSON.stringify({ v: 2, token: 't', command: { action: 'list' } })],
+    ['unknown version', JSON.stringify({ v: 3, token: 't', command: { action: 'list' } })],
+    ['string version', JSON.stringify({ v: '1', token: 't', command: { action: 'list' } })],
     ['missing token', JSON.stringify({ v: 1, command: { action: 'list' } })],
     ['unknown action', req({ action: 'send', sessionId: 's' })],
     ['empty name', req({ action: 'new-session', name: '   ' })],

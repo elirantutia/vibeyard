@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ctlOptionArgs, unsupportedCtlOptions, invalidCtlOptionValue, looserPermissionMode } from './ctl-options';
+import { ctlOptionArgs, unsupportedCtlOptions, invalidCtlOptionValue, looserPermissionMode, looserThanProjectMode, savedPermissionMode } from './ctl-options';
 
 describe('ctl options', () => {
   it('renders spawn flags in a fixed order, and nothing when there are no options', () => {
@@ -41,5 +41,44 @@ describe('looserPermissionMode', () => {
     ['plan', null, true], ['manual', null, false],
   ])('%s from a caller in %s allowed: %s', (requested, caller, allowed) => {
     expect(looserPermissionMode(requested as string, caller as string | null) === null).toBe(allowed);
+  });
+});
+
+describe('looserPermissionMode for a caller whose provider never reports a mode', () => {
+  it.each([['plan', true], ['manual', true], ['acceptEdits', false]])('%s allowed: %s', (requested, allowed) => {
+    expect(looserPermissionMode(requested as string, null, false) === null).toBe(allowed);
+  });
+  it('says the provider does not report, not that the mode is pending', () => {
+    expect(looserPermissionMode('acceptEdits', null, false)).toContain('does not report');
+  });
+});
+
+describe('savedPermissionMode', () => {
+  it.each([
+    [undefined, null], ['', null], ['--verbose', null],
+    ['--permission-mode plan', 'plan'], ['--verbose --permission-mode=acceptEdits', 'acceptEdits'],
+    ['--permission-mode plan --permission-mode acceptEdits', 'acceptEdits'],
+    ['--permission-mode=acceptEdits --permission-mode default', 'default'],
+    ["--permission-mode 'plan'", "'plan'"], ['--no-permission-mode plan', null],
+  ])('%s -> %s', (args, mode) => {
+    expect(savedPermissionMode(args as string | undefined)).toBe(mode);
+  });
+});
+
+it('reads no saved mode for a provider without a permission-mode flag', () => {
+  expect(savedPermissionMode('--permission-mode plan', 'codex')).toBeNull();
+  expect(looserThanProjectMode('acceptEdits', '--permission-mode plan', 'codex')).toBeNull();
+});
+
+describe('looserThanProjectMode', () => {
+  it.each([
+    ['acceptEdits', undefined, true], ['acceptEdits', '--verbose', true],
+    ['acceptEdits', '--permission-mode plan', false], ['manual', '--permission-mode plan', false], ['plan', '--permission-mode plan', true],
+    ['acceptEdits', '--permission-mode default', false], ['manual', '--permission-mode default', true],
+    ['acceptEdits', '--permission-mode bypassPermissions', true], ['acceptEdits', '--permission-mode auto', true],
+    ['acceptEdits', '--permission-mode dontAsk', false], ['plan', '--permission-mode dontAsk', true],
+    ['manual', '--permission-mode weird', false], ['plan', '--permission-mode weird', true],
+  ])('%s with project args %s allowed: %s', (requested, args, allowed) => {
+    expect(looserThanProjectMode(requested as string, args as string | undefined) === null).toBe(allowed);
   });
 });

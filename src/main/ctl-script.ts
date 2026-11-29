@@ -9,6 +9,7 @@ import * as path from 'path';
 import { isWin } from './platform';
 import { getPythonCmd } from './python-bin';
 import { CTL_BIN_DIR, CTL_COMMAND_PATH } from './ctl-paths';
+import { CTL_BASE_PROTOCOL_VERSION, CTL_PROTOCOL_VERSION } from '../shared/ctl-protocol';
 
 export function buildCtlPython(): string {
   return String.raw`#!/usr/bin/env python3
@@ -140,7 +141,9 @@ def main():
     res = os.path.join(COMMANDS_DIR, req_id + ".result.json")
     tmp = req + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"v": 1, "token": token, "command": command}, f, ensure_ascii=False)
+        # v2 only when options are set: an older instance rejects it instead of dropping them.
+        version = ${CTL_PROTOCOL_VERSION} if any(key in command for _, key in OPTIONS) else ${CTL_BASE_PROTOCOL_VERSION}
+        json.dump({"v": version, "token": token, "command": command}, f, ensure_ascii=False)
     os.replace(tmp, req)
     deadline = time.time() + timeout_seconds()
     while time.time() < deadline:

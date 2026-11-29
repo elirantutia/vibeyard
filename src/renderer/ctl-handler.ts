@@ -2,7 +2,7 @@
 // injected deps so it can be tested without the DOM; ctl-bridge.ts wires the
 // real appState / session-close / terminal-pane functions.
 import type { ProjectRecord, SessionRecord, ProviderId, InspectorEvent } from '../shared/types.js';
-import { looserPermissionMode, unsupportedCtlOptions } from '../shared/ctl-options.js';
+import { looserPermissionMode, looserThanProjectMode, reportsPermissionMode, unsupportedCtlOptions } from '../shared/ctl-options.js';
 import { ctlError, type CtlCommand, type CtlResult, type CtlListEntry, type CtlSessionStatus } from '../shared/ctl-protocol.js';
 import type { ExternalSessionOpts } from './state.js';
 import { isCliSession } from './session-utils.js';
@@ -85,9 +85,8 @@ function owns(callerId: string, session: SessionRecord): boolean {
 export function handleCtlCommand(deps: CtlHandlerDeps, callerId: string, command: CtlCommand): CtlResult {
   switch (command.action) {
     case 'new-session': {
-      const project = command.project !== undefined
-        ? findProject(deps, command.project)
-        : findSession(deps, callerId)?.project;
+      const caller = findSession(deps, callerId);
+      const project = command.project !== undefined ? findProject(deps, command.project) : caller?.project;
       if (!project) return ctlError('unknown_project', command.project !== undefined ? `no project '${command.project}'` : 'caller tab no longer exists; pass --project');
       if (command.provider !== undefined && !deps.isKnownProvider(command.provider)) return ctlError('invalid_request', `unknown provider '${command.provider}'`);
       // An explicit profile that doesn't exist, or belongs to another provider
@@ -102,8 +101,11 @@ export function handleCtlCommand(deps: CtlHandlerDeps, callerId: string, command
       // Fail rather than start a worker without an option the caller asked for.
       const unsupported = command.options && unsupportedCtlOptions(effective, command.options);
       if (unsupported) return ctlError('invalid_request', unsupported);
-      if (command.options?.permissionMode) {
-        const looser = looserPermissionMode(command.options.permissionMode, lastReported(deps.inspectorEvents(callerId), (e) => e.permission_mode));
+      const requestedMode = command.options?.permissionMode;
+      if (requestedMode) {
+        const callerMode = lastReported(deps.inspectorEvents(callerId), (e) => e.permission_mode);
+        const looser = looserPermissionMode(requestedMode, callerMode, reportsPermissionMode(caller?.session.providerId))
+          ?? looserThanProjectMode(requestedMode, project.defaultArgs, effective);
         if (looser) return ctlError('invalid_request', looser);
       }
       const session = deps.addExternalSession(project.id, {

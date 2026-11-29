@@ -130,6 +130,15 @@ describe('ctl options through history', () => {
     expect(project.sessionHistory![0].ctlOptions).toEqual({ model: 'opus' });
   });
 
+  it('clears stored ctl options when the same CLI session is archived again without them (last run wins, like profileId)', () => {
+    const project = makeProject();
+    archiveSession(project, makeSession({ cliSessionId: 'cli-share', ctlOptions: { model: 'opus' } }));
+    archiveSession(project, makeSession({ cliSessionId: 'cli-share' }));
+    expect(project.sessionHistory).toHaveLength(1);
+    expect(project.sessionHistory![0].ctlOptions).toBeUndefined();
+    expect(buildResumedSession(project.sessionHistory![0]).ctlOptions).toBeUndefined();
+  });
+
   it('adds no ctlOptions key for a session without them', () => {
     const project = makeProject();
     archiveSession(project, makeSession());

@@ -102,8 +102,26 @@ describe('new-session', () => {
     expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', options: { permissionMode: 'plan' } }).ok).toBe(true);
   });
 
-  it('allows only plan when the caller has not reported a mode yet', () => {
-    expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', options: { permissionMode: 'manual' } })).toMatchObject({ ok: false, error: { code: 'invalid_request' } });
+  it('allows only plan when a Claude caller has not reported a mode yet', () => {
+    expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', options: { permissionMode: 'manual' } }))
+      .toEqual({ ok: false, error: { code: 'invalid_request', message: "--permission-mode manual is looser than the calling tab's own mode (not reported yet)" } });
+  });
+
+  it('allows plan or manual, not acceptEdits, from a caller whose provider never reports a mode', () => {
+    projects[0].sessions.push(session('cx', { providerId: 'codex' } as Partial<SessionRecord>));
+    expect(handleCtlCommand(deps, 'cx', { action: 'new-session', name: 'n', options: { permissionMode: 'manual' } }).ok).toBe(true);
+    expect(handleCtlCommand(deps, 'cx', { action: 'new-session', name: 'n', options: { permissionMode: 'acceptEdits' } }))
+      .toMatchObject({ ok: false, error: { code: 'invalid_request', message: expect.stringContaining('does not report') } });
+  });
+
+  it("rejects a permission mode looser than the target project's saved --permission-mode", () => {
+    events.tl = [{ permission_mode: 'acceptEdits' }];
+    (projects[1] as ProjectRecord).defaultArgs = '--verbose --permission-mode=plan';
+    expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', project: 'p2', options: { permissionMode: 'acceptEdits' } }))
+      .toEqual({ ok: false, error: { code: 'invalid_request', message: "--permission-mode acceptEdits is looser than the target project's saved --permission-mode plan" } });
+    expect(deps.addExternalSession).not.toHaveBeenCalled();
+    expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', project: 'p2', options: { permissionMode: 'plan' } }).ok).toBe(true);
+    expect(handleCtlCommand(deps, 'tl', { action: 'new-session', name: 'n', project: 'p1', options: { permissionMode: 'acceptEdits' } }).ok).toBe(true);
   });
 
   it('rejects an option the provider that will run does not support, explicit or default, and creates nothing', () => {

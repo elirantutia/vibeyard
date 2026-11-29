@@ -25,19 +25,56 @@ export const CTL_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as co
 /** Strictest first. Never bypassPermissions, auto or dontAsk; and see `looserPermissionMode` for the caller bound. */
 export const CTL_PERMISSION_MODES = ['plan', 'manual', 'acceptEdits'] as const;
 
+/** Whether a provider's hook writer reports `permission_mode` (see INSPECTOR_FIELDS in claude-cli.ts). A session without a provider is Claude. */
+export function reportsPermissionMode(providerId: string | undefined): boolean {
+  return (providerId ?? 'claude') === 'claude';
+}
+
+const permissionRank = (m: string) => (CTL_PERMISSION_MODES as readonly string[]).indexOf(m);
+
+/** Rank of a mode a CLI reports or a project saves. Modes that already skip prompts bound nothing; dontAsk or an unknown mode allows only plan. */
+function boundRank(mode: string): number {
+  if (mode === 'auto' || mode === 'bypassPermissions') return Infinity;
+  if (mode === 'default') return permissionRank('manual');
+  return Math.max(permissionRank(mode), 0);
+}
+
+const exceeds = (requested: string, bound: string) => permissionRank(requested) > boundRank(bound);
+
 /**
  * A child may not get fewer prompts than its caller has: a caller in plan mode can't open an
  * acceptEdits worker to make the edits it can't. Returns why `requested` is looser than the
- * caller's last-reported mode, or null. An unknown caller mode (not reported yet) allows only plan.
+ * caller's last-reported mode, or null. A caller that reports modes but has not yet allows only
+ * plan; a caller whose provider never reports one (`callerReports` false) allows up to manual,
+ * which still prompts for every tool.
  */
-export function looserPermissionMode(requested: string, callerMode: string | null): string | null {
-  const rank = (m: string) => (CTL_PERMISSION_MODES as readonly string[]).indexOf(m);
-  // Modes outside the ctl list: these already skip prompts, so they bound nothing below them.
-  const callerRank = callerMode === 'auto' || callerMode === 'bypassPermissions' ? Infinity
-    : callerMode === 'default' ? rank('manual')
-    : callerMode && rank(callerMode) >= 0 ? rank(callerMode) : 0; // dontAsk, unknown or unreported: plan only
-  if (rank(requested) <= callerRank) return null;
-  return `--permission-mode ${requested} is looser than the calling tab's own mode (${callerMode ?? 'not reported yet'})`;
+export function looserPermissionMode(requested: string, callerMode: string | null, callerReports = true): string | null {
+  if (!exceeds(requested, callerMode ?? (callerReports ? 'plan' : 'manual'))) return null;
+  return callerMode === null && !callerReports
+    ? `--permission-mode ${requested} is not allowed: the calling tab's provider does not report its own permission mode, so only plan or manual can be requested`
+    : `--permission-mode ${requested} is looser than the calling tab's own mode (${callerMode ?? 'not reported yet'})`;
+}
+
+/**
+ * The last `<flag> X` / `<flag>=X` in a project's saved default args, where flag is the provider's
+ * permission-mode flag; null when absent or the provider has none. No unquoting: providers split
+ * saved args on whitespace and pass quotes through, so this is the token the CLI gets.
+ */
+export function savedPermissionMode(defaultArgs: string | undefined, providerId = 'claude'): string | null {
+  const flag = CTL_PROVIDER_OPTIONS[providerId]?.permissionMode?.flag;
+  if (!flag || !defaultArgs) return null;
+  // Flags are the fixed `--name` constants below: no regex metacharacters to escape.
+  return [...defaultArgs.matchAll(new RegExp(`(?:^|\\s)${flag}(?:=|\\s+)(\\S+)`, 'g'))].at(-1)?.[1] ?? null;
+}
+
+/**
+ * The ctl flags come after the target project's saved args, so they win. A request must not
+ * loosen a mode the project saved: returns why, or null.
+ */
+export function looserThanProjectMode(requested: string, defaultArgs: string | undefined, providerId = 'claude'): string | null {
+  const saved = savedPermissionMode(defaultArgs, providerId);
+  if (saved === null || !exceeds(requested, saved)) return null;
+  return `--permission-mode ${requested} is looser than the target project's saved --permission-mode ${saved}`;
 }
 
 /** The reason a value is not allowed, or null when it is. */
