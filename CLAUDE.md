@@ -97,6 +97,8 @@ or redefine `isWin`/`isMac` locally in source or test files. The
 three-way managed-path branch in `claude-cli.ts` is the one intentional
 exception.
 
+**WSL-safe paths.** `isWslMode(prefs)` (`platform.ts`) is true only on Windows with `preferences.wslEnabled` set and a working `wsl.exe`; it lazy-`require`s `src/main/wsl.ts` (distro detection, `winPathToWsl` / `wslPathToWin` / `uncWslPathToLinuxPath` translation, all cached) so other platforms never load it. In WSL mode a stored project path is a Linux absolute path, which Node's Windows `fs` cannot open — go through `src/main/project-fs-path.ts` (`resolvePathForMainProcess`, `storedPathToMainFs`, `joinStoredProjectPath`, `pathIsWithinStoredProject`) to get the `\\wsl$\<distro>\…` form rather than calling `path.resolve` on it (`path.resolve('/home/u')` on win32 yields `\home\u` on the current drive). Off Windows every helper is a pass-through. `src/main/path-precedence.ts` (`mergePreferredBinDirsFirst`) reorders a PATH string so user-local bin dirs win. Nothing sets `wslEnabled` from the UI yet.
+
 The Python interpreter that every generated hook command, the statusLine
 wrapper, the `vibeyard-ctl` wrapper and Copilot hooks invoke comes from
 `getPythonCmd()` in `src/main/python-bin.ts` — never hardcode
