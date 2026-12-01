@@ -404,8 +404,45 @@ export interface Preferences {
     input: boolean;
     completed: boolean;
   };
+  /** Terminal backdrop (Appearance): background mode + preset/image + dim/surface alpha. */
+  terminalBackgroundMode?: TerminalBackgroundMode;
+  terminalBackgroundPresetId?: string;
+  terminalBackgroundImagePath?: string | null;
+  /** 0–1 strength of the scrim painted over the backdrop. */
+  terminalBackgroundDim?: number;
+  /** 0–1 opacity of the terminal surface over the backdrop. */
+  terminalBackgroundSurfaceAlpha?: number;
   boardCardMetrics?: boolean;
   chromeImport?: ChromeImportSummary;
+}
+
+export type TerminalBackgroundMode = 'none' | 'preset' | 'custom';
+
+/** Snapshot of the terminal backdrop fields, as stored in an appearance profile. */
+export type TerminalBackdropPreferences = Pick<
+  Preferences,
+  | 'terminalBackgroundMode'
+  | 'terminalBackgroundPresetId'
+  | 'terminalBackgroundImagePath'
+  | 'terminalBackgroundDim'
+  | 'terminalBackgroundSurfaceAlpha'
+>;
+
+export interface AppearanceProfile {
+  id: string;
+  name: string;
+  backdrop: TerminalBackdropPreferences;
+}
+
+/** Normalize optional preference fields into a full backdrop snapshot for profiles. */
+export function terminalBackdropFromPreferences(p: Preferences): TerminalBackdropPreferences {
+  return {
+    terminalBackgroundMode: p.terminalBackgroundMode ?? 'none',
+    terminalBackgroundPresetId: p.terminalBackgroundPresetId ?? 'metro',
+    terminalBackgroundImagePath: p.terminalBackgroundImagePath ?? null,
+    terminalBackgroundDim: p.terminalBackgroundDim ?? 0.28,
+    terminalBackgroundSurfaceAlpha: p.terminalBackgroundSurfaceAlpha ?? 0.88,
+  };
 }
 
 // --- Chrome Import ---
@@ -481,6 +518,10 @@ export interface PersistedState {
   appLaunchCount?: number;
   starPromptDismissed?: boolean;
   discussionsLastSeen?: string;
+  /** Saved terminal backdrop bundles (Appearance profiles). */
+  appearanceProfiles?: AppearanceProfile[];
+  /** Last profile applied via Apply / shortcut / menu (for Save-to-profile and menu radio). */
+  activeAppearanceProfileId?: string | null;
   team?: TeamData;
   /** Global, provider-scoped CLI profiles (e.g. Claude work/personal config dirs). */
   profiles?: Profile[];

@@ -19,6 +19,8 @@ const mockState = vi.hoisted(() => ({
     },
     boardCardMetrics: true,
   },
+  appearanceProfiles: [],
+  activeAppearanceProfileId: null,
   on: vi.fn(() => () => {}),
   setPreference: vi.fn(),
   setLocale: vi.fn(),

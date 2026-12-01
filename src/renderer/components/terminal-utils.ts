@@ -3,7 +3,9 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { shortcutManager } from '../shortcuts.js';
 import { isMac, isWin } from '../platform.js';
 import { appState } from '../state.js';
-import type { ClipboardSource } from '../../shared/types.js';
+import type { ClipboardSource, Preferences } from '../../shared/types.js';
+import { backdropIsActive } from '../terminal-background-helpers.js';
+import { getTerminalThemeForSurface } from '../terminal-theme.js';
 
 type ExtraKeyHandler = (e: KeyboardEvent) => boolean | undefined;
 
@@ -156,10 +158,14 @@ const managedTerminals = new Map<Terminal, RendererEntry>();
  * the DOM renderer is the only way Hebrew/Arabic reads in the right direction
  * (xterm.js itself has no bidi support — xtermjs/xterm.js#701).
  *
+ * A terminal backdrop needs the DOM renderer for a different reason: the WebGL
+ * renderer paints every cell background opaque, which would hide the wallpaper
+ * behind the translucent theme background.
+ *
  * Idempotent, so callers can re-sync freely.
  */
-function syncTerminalRenderer(terminal: Terminal, entry: RendererEntry): void {
-  if (appState.preferences.bidiTextEnabled) {
+function syncTerminalRenderer(terminal: Terminal, entry: RendererEntry, prefs: Preferences = appState.preferences): void {
+  if (prefs.bidiTextEnabled || backdropIsActive(prefs)) {
     entry.addon?.dispose();
     entry.addon = null;
     return;
@@ -203,6 +209,20 @@ export function releaseTerminalRenderer(terminal: Terminal): void {
  */
 export function syncTerminalRenderers(): void {
   for (const [terminal, entry] of managedTerminals) syncTerminalRenderer(terminal, entry);
+}
+
+/**
+ * Pushes the surface theme and renderer choice for `prefs` into every open
+ * terminal. Unlike `syncTerminalRenderers` this takes the preferences as an
+ * argument, so the Appearance section can live-preview a backdrop that is not
+ * persisted yet.
+ */
+export function refreshTerminalSurfaces(prefs: Preferences): void {
+  const theme = getTerminalThemeForSurface(prefs.theme ?? 'dark', prefs);
+  for (const [terminal, entry] of managedTerminals) {
+    terminal.options.theme = theme;
+    syncTerminalRenderer(terminal, entry, prefs);
+  }
 }
 
 /** @internal Test-only: reset all module state */

@@ -1,5 +1,5 @@
 import { Terminal } from '@xterm/xterm';
-import { getTerminalTheme } from '../terminal-theme.js';
+import { getTerminalThemeForSurface } from '../terminal-theme.js';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -100,10 +100,12 @@ export function createTerminalPane(
   element.appendChild(statusBar);
 
   const terminal = new Terminal({
-    theme: getTerminalTheme(appState.preferences.theme ?? 'dark'),
+    theme: getTerminalThemeForSurface(appState.preferences.theme ?? 'dark', appState.preferences),
     fontSize: 14,
     fontFamily: "'JetBrains Mono', 'Fira Code', 'SF Mono', Menlo, monospace",
     cursorBlink: true,
+    // Lets the theme background be translucent when a terminal backdrop is on.
+    allowTransparency: true,
     allowProposedApi: true,
     linkHandler: {
       activate: (event, uri) => {
@@ -249,7 +251,7 @@ export function getAllInstances(): Map<string, TerminalInstance> {
 }
 
 export function applyThemeToAllTerminals(theme: 'dark' | 'light'): void {
-  const termTheme = getTerminalTheme(theme);
+  const termTheme = getTerminalThemeForSurface(theme, appState.preferences);
   for (const instance of instances.values()) {
     instance.terminal.options.theme = termTheme;
   }
