@@ -16,6 +16,7 @@ import { init as initGithubUnread } from './github-unread.js';
 import { initProjectTerminal, handleShellPtyData, handleShellPtyExit, isShellSessionId, applyThemeToAllShells } from './components/project-terminal.js';
 import { syncTerminalRenderers } from './components/terminal-utils.js';
 import { refreshTerminalBackdropFromPreferences } from './terminal-backdrop.js';
+import { initAppearanceProfileToast } from './components/toast.js';
 import { startPolling as startGitPolling } from './git-status.js';
 import { initDebugPanel, logDebugEvent } from './components/debug-panel.js';
 import { initGitPanel } from './components/git-panel.js';
@@ -252,6 +253,7 @@ async function main(): Promise<void> {
   const initialTheme = appState.preferences.theme ?? 'dark';
   document.documentElement.dataset.theme = initialTheme;
   void refreshTerminalBackdropFromPreferences(appState.preferences);
+  initAppearanceProfileToast();
 
   // Re-apply theme (and re-theme terminals) whenever preferences change.
   // Also handles locale change: re-translate the open preferences modal in

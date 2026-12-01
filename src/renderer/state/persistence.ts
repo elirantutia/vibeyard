@@ -19,6 +19,14 @@ export function createDefaultBoard(): BoardData {
  */
 export function hydrateLoadedState(state: PersistedState, defaultPreferences: Preferences): void {
   state.preferences = { ...defaultPreferences, ...state.preferences };
+  // Appearance profiles: normalise the list and drop an active id that no longer resolves.
+  if (!Array.isArray(state.appearanceProfiles)) {
+    state.appearanceProfiles = [];
+  }
+  const activeProfileId = state.activeAppearanceProfileId;
+  if (activeProfileId != null && !state.appearanceProfiles.some((p) => p.id === activeProfileId)) {
+    state.activeAppearanceProfileId = null;
+  }
   for (const project of state.projects) {
     for (const session of project.sessions) {
       if (session.cost) restoreCost(session.id, session.cost);

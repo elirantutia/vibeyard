@@ -4,7 +4,8 @@ import { applyZoom, getZoomFactor, ZOOM_STEPS } from '../../zoom.js';
 import { t } from '../../i18n.js';
 import type { PreferencesContext, SectionController } from './section.js';
 import { sectionDesc, subheading, toggleRow } from './shared.js';
-import type { Preferences, TerminalBackgroundMode } from '../../../shared/types.js';
+import type { AppearanceProfile, Preferences, TerminalBackdropPreferences, TerminalBackgroundMode } from '../../../shared/types.js';
+import { terminalBackdropFromPreferences } from '../../../shared/types.js';
 import { DEFAULT_ACTIVE_SESSION_STATUSES } from '../active-sessions-panel.js';
 import { DEFAULT_TERMINAL_BG_PRESET_ID, TERMINAL_BG_PRESETS, clampUnit, getTerminalBackgroundDim, getTerminalBackgroundSurfaceAlpha, normalizePresetId } from '../../terminal-background-helpers.js';
 import { refreshTerminalBackdropFromPreferences } from '../../terminal-backdrop.js';
@@ -28,6 +29,8 @@ export function createAppearanceSection(ctx: PreferencesContext): SectionControl
   let backdropImagePath: string | null = null;
   let backdropPresetRow: HTMLElement | null = null;
   let backdropImageRow: HTMLElement | null = null;
+  // Keeps the profile list in sync when a profile changes while the modal is open.
+  let unsubProfilesSync: (() => void) | null = null;
 
   function unsubZoom() {
     zoomPrefUnsub?.();
@@ -42,7 +45,7 @@ export function createAppearanceSection(ctx: PreferencesContext): SectionControl
   }
 
   /** The backdrop preferences the controls currently describe, or null before the first render. */
-  function readBackdropControls(): Pick<Preferences, 'terminalBackgroundMode' | 'terminalBackgroundPresetId' | 'terminalBackgroundImagePath' | 'terminalBackgroundDim' | 'terminalBackgroundSurfaceAlpha'> | null {
+  function readBackdropControls(): TerminalBackdropPreferences | null {
     if (!backdropModeSelect || !backdropPresetSelect || !backdropDimSlider || !backdropSurfaceSlider) return null;
     const mode = backdropModeSelect.getValue() as TerminalBackgroundMode;
     return {
@@ -76,6 +79,161 @@ export function createAppearanceSection(ctx: PreferencesContext): SectionControl
     row.appendChild(label);
     row.appendChild(slider);
     return { row, slider };
+  }
+
+  function unsubProfileSync() {
+    unsubProfilesSync?.();
+    unsubProfilesSync = null;
+  }
+
+  /** The look a profile should capture: the live controls, or the saved preferences before they exist. */
+  function currentBackdrop(): TerminalBackdropPreferences {
+    return readBackdropControls() ?? terminalBackdropFromPreferences(appState.preferences);
+  }
+
+  function profileButton(className: string, text: string, onClick: () => void): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = className;
+    btn.textContent = text;
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  function activeBadge(title: string): HTMLSpanElement {
+    const badge = document.createElement('span');
+    badge.className = 'pref-profile-active-badge';
+    badge.textContent = t('appearance.profileActive');
+    badge.title = title;
+    return badge;
+  }
+
+  /** Swap a profile row's name for an inline rename input. */
+  function startProfileRename(nameCell: HTMLElement, profile: AppearanceProfile) {
+    nameCell.textContent = '';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'pref-profile-name-input';
+    input.value = profile.name;
+    input.setAttribute('aria-label', t('appearance.profileNameLabel'));
+
+    const commit = () => {
+      const trimmed = input.value.trim();
+      if (trimmed) appState.renameAppearanceProfile(profile.id, trimmed);
+    };
+    // No state change on cancel, so re-render explicitly to restore the row.
+    const cancel = () => ctx.rerenderSection('appearance');
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commit();
+      } else if (e.key === 'Escape') {
+        // Keep Escape from also closing the whole Preferences modal.
+        e.preventDefault();
+        e.stopPropagation();
+        cancel();
+      }
+    });
+
+    const btnRow = document.createElement('div');
+    btnRow.className = 'pref-profile-name-edit-actions';
+    btnRow.appendChild(profileButton('modal-field-btn', t('appearance.profileOk'), commit));
+    btnRow.appendChild(profileButton('modal-field-btn', t('appearance.profileCancel'), cancel));
+    nameCell.appendChild(input);
+    nameCell.appendChild(btnRow);
+    requestAnimationFrame(() => {
+      input.focus();
+      input.select();
+    });
+  }
+
+  function renderProfiles(container: HTMLElement) {
+    container.appendChild(subheading(t('appearance.profiles')));
+    container.appendChild(sectionDesc(t('appearance.profilesDesc')));
+
+    const activeId = appState.activeAppearanceProfileId;
+    const profiles = appState.appearanceProfiles;
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'pref-appearance-profiles-toolbar';
+
+    const active = activeId ? profiles.find((p) => p.id === activeId) : undefined;
+    if (active) {
+      const activeWrap = document.createElement('div');
+      activeWrap.className = 'pref-profile-active-toolbar';
+      const banner = document.createElement('div');
+      banner.className = 'pref-profile-active-banner';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'pref-profile-active-banner-label';
+      nameEl.textContent = active.name;
+      banner.appendChild(activeBadge(t('appearance.profileActiveTooltip')));
+      banner.appendChild(nameEl);
+      activeWrap.appendChild(banner);
+      activeWrap.appendChild(profileButton('btn-secondary btn-sm', t('appearance.profileSaveActive'), () => {
+        appState.saveActiveAppearanceProfileBackdrop(currentBackdrop());
+      }));
+      toolbar.appendChild(activeWrap);
+    }
+
+    toolbar.appendChild(profileButton('btn-secondary btn-sm', t('appearance.profileAdd'), () => {
+      appState.addAppearanceProfile(currentBackdrop(), t('appearance.profileDefaultName', { num: profiles.length + 1 }));
+    }));
+    container.appendChild(toolbar);
+
+    const list = document.createElement('div');
+    list.className = 'pref-profile-list';
+
+    for (const profile of profiles) {
+      const row = document.createElement('div');
+      row.className = 'pref-profile-row';
+      const isActive = profile.id === activeId;
+      if (isActive) {
+        row.classList.add('pref-profile-row-active');
+        row.setAttribute('aria-current', 'true');
+      }
+
+      const nameCell = document.createElement('div');
+      nameCell.className = 'pref-profile-name-cell';
+      const nameLine = document.createElement('div');
+      nameLine.className = 'pref-profile-name-line';
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'pref-profile-name-text';
+      nameSpan.textContent = profile.name;
+      nameLine.appendChild(nameSpan);
+      if (isActive) nameLine.appendChild(activeBadge(t('appearance.profileActiveTooltip')));
+      nameCell.appendChild(nameLine);
+
+      const actions = document.createElement('div');
+      actions.className = 'pref-profile-actions';
+
+      const applyBtn = profileButton('modal-field-btn', t(isActive ? 'appearance.profileActive' : 'appearance.profileApply'), () => {
+        appState.applyAppearanceProfile(profile.id);
+      });
+      applyBtn.disabled = isActive;
+      actions.appendChild(applyBtn);
+      actions.appendChild(profileButton('modal-field-btn', t('appearance.profileRename'), () => startProfileRename(nameCell, profile)));
+      actions.appendChild(profileButton('modal-field-btn', t('appearance.profileDelete'), () => {
+        appState.removeAppearanceProfile(profile.id);
+      }));
+
+      row.appendChild(nameCell);
+      row.appendChild(actions);
+      list.appendChild(row);
+    }
+
+    container.appendChild(list);
+
+    // Every profile mutation — including an apply from a shortcut or the View
+    // menu while this is open — emits this; re-render so the list, the Active
+    // banner and the backdrop controls reflect it. Deliberately not
+    // `preferences-changed`: the zoom select writes a preference from inside its
+    // own callback, and a re-render there would discard the section's unsaved edits.
+    // Registered once per visit (onLeave clears it): re-subscribing on every
+    // render would happen inside the very dispatch that triggered it.
+    unsubProfilesSync ??= appState.on('appearance-profiles-changed', () => {
+      if (ctx.isActiveSection('appearance')) ctx.rerenderSection('appearance');
+    });
   }
 
   function destroyBackdropSelects() {
@@ -209,6 +367,8 @@ export function createAppearanceSection(ctx: PreferencesContext): SectionControl
 
       updateBackdropRowVisibility(prefs.terminalBackgroundMode ?? 'none');
 
+      renderProfiles(container);
+
       container.appendChild(subheading(t('appearance.sidebarViews')));
 
       const views = appState.preferences.sidebarViews ?? { gitPanel: true, sessionHistory: true, discussions: true, fileTree: true, activeSessions: true };
@@ -301,10 +461,12 @@ export function createAppearanceSection(ctx: PreferencesContext): SectionControl
 
     onLeave() {
       unsubZoom();
+      unsubProfileSync();
     },
 
     destroy() {
       unsubZoom();
+      unsubProfileSync();
       if (themeSelect) themeSelect.destroy();
       if (zoomSelect) zoomSelect.destroy();
       destroyBackdropSelects();
