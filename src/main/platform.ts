@@ -6,6 +6,8 @@
  * platform-conditional logic discoverable and prevents drift across modules.
  */
 
+import type { Preferences } from '../shared/types';
+
 export const isWin = process.platform === 'win32';
 export const isMac = process.platform === 'darwin';
 export const isLinux = process.platform === 'linux';
@@ -25,3 +27,14 @@ export const whichCmd = isWin ? 'where' : 'which';
 export const utf8LocaleEnv: Record<string, string> =
   isWin ? {} : isMac ? { LC_CTYPE: 'UTF-8' } : { LANG: 'C.UTF-8' };
 
+/**
+ * Returns true when WSL execution mode is active.
+ * This is only possible on Windows with `wslEnabled` set in preferences.
+ * Lazily imports the WSL module to avoid pulling it in on non-Windows platforms.
+ */
+export function isWslMode(prefs?: Preferences): boolean {
+  if (!isWin) return false;
+  if (!prefs?.wslEnabled) return false;
+  const { isWslAvailable } = require('./wsl') as typeof import('./wsl');
+  return isWslAvailable();
+}

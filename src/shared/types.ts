@@ -404,6 +404,9 @@ export interface Preferences {
     input: boolean;
     completed: boolean;
   };
+  /** WSL2 execution (Windows): run CLI sessions inside a WSL distro. */
+  wslEnabled?: boolean;
+  wslDistro?: string;
   boardCardMetrics?: boolean;
   chromeImport?: ChromeImportSummary;
 }
