@@ -20,9 +20,10 @@ vi.mock('../session-activity.js', () => ({
 }));
 vi.mock('../project-status.js', () => ({
   getProjectStatus: () => 'idle',
+  STATUS_PRIORITY: ['input', 'working', 'waiting', 'completed'],
 }));
 
-import { filterProjects, projectMarker } from './project-switcher.js';
+import { filterProjects, orderProjects, projectMarker } from './project-switcher.js';
 
 describe('projectMarker', () => {
   it('keeps the accent dot for the current project regardless of status', () => {
@@ -80,5 +81,34 @@ describe('filterProjects', () => {
 
   it('returns an empty list when nothing matches', () => {
     expect(filterProjects('nonexistent-xyz')).toEqual([]);
+  });
+});
+
+describe('orderProjects', () => {
+  const list = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id }));
+  const ids = (out: { id: string }[]) => out.map((p) => p.id).join('');
+  const none = () => null;
+
+  it('keeps sidebar order when nothing is recent or needs attention', () => {
+    expect(ids(orderProjects(list, [], none))).toBe('abcde');
+  });
+
+  it('puts recently used projects first, newest first', () => {
+    expect(ids(orderProjects(list, ['d', 'b'], none))).toBe('dbace');
+  });
+
+  it('follows the recent ones with other projects showing an indicator, by status priority', () => {
+    const attention = (p: { id: string }) =>
+      p.id === 'c' ? 'completed' : p.id === 'e' ? 'input' : null;
+    expect(ids(orderProjects(list, ['d'], attention))).toBe('decab');
+  });
+
+  it('does not let an indicator outrank recency among recent projects', () => {
+    const attention = (p: { id: string }) => (p.id === 'b' ? 'input' : null);
+    expect(ids(orderProjects(list, ['d', 'b'], attention))).toBe('dbace');
+  });
+
+  it('ignores recent ids for projects that no longer exist', () => {
+    expect(ids(orderProjects(list, ['zz', 'c'], none))).toBe('cabde');
   });
 });

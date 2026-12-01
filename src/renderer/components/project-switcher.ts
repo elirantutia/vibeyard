@@ -1,7 +1,7 @@
 import { appState } from '../state.js';
 import { hasUnreadInProject, onChange as onUnreadChange } from '../session-unread.js';
 import { onChange as onActivityChange, type SessionStatus } from '../session-activity.js';
-import { getProjectStatus } from '../project-status.js';
+import { getProjectStatus, STATUS_PRIORITY } from '../project-status.js';
 import { esc } from '../dom-utils.js';
 import type { ProjectRecord } from '../../shared/types.js';
 
@@ -12,6 +12,57 @@ let activeIndex = 0;
 let results: ProjectRecord[] = [];
 let unsubscribeUnread: (() => void) | null = null;
 let unsubscribeActivity: (() => void) | null = null;
+
+/** Most recently active project ids, newest first. In-memory: it restarts with the app. */
+const recentIds: string[] = [];
+const MAX_RECENT = 6;
+/** Row order frozen when the palette opens, so a live status change cannot move rows under the cursor. */
+let openOrder: string[] = [];
+
+function noteRecent(id: string | null | undefined): void {
+  if (!id) return;
+  const at = recentIds.indexOf(id);
+  if (at >= 0) recentIds.splice(at, 1);
+  recentIds.unshift(id);
+  recentIds.length = Math.min(recentIds.length, MAX_RECENT);
+}
+
+/** Record every project switch, however it was made (sidebar, shortcut, this palette). */
+export function trackRecentProjects(): void {
+  noteRecent(appState.activeProjectId);
+  appState.on('project-changed', () => noteRecent(appState.activeProjectId));
+}
+
+/**
+ * Order for the palette: recently used projects first (newest first, so the
+ * current one leads and the previous one is second), then any other project
+ * showing an indicator by sidebar status priority, then the rest in sidebar order.
+ * `attention` is the status a row's dot would show, or null for no dot.
+ */
+export function orderProjects<T extends { id: string }>(
+  projects: T[],
+  recent: string[],
+  attention: (project: T) => SessionStatus | null,
+): T[] {
+  const rank = (p: T): [number, number] => {
+    const r = recent.indexOf(p.id);
+    if (r >= 0) return [0, r];
+    const status = attention(p);
+    if (status) return [1, Math.max(0, STATUS_PRIORITY.indexOf(status))];
+    return [2, 0];
+  };
+  return projects
+    .map((p, i) => ({ p, i, k: rank(p) }))
+    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.i - b.i)
+    .map((x) => x.p);
+}
+
+/** The status dot a non-current row shows, or null: live status, else unread as `completed`. */
+function attentionOf(project: ProjectRecord): SessionStatus | null {
+  const status = getProjectStatus(project);
+  if (status !== 'idle') return status;
+  return hasUnreadInProject(project.id) ? 'completed' : null;
+}
 
 /**
  * Lead marker for a row. The current project keeps its accent dot; any other
@@ -66,7 +117,11 @@ export function filterProjects(query: string): ProjectRecord[] {
 
 function renderResults(): void {
   if (!resultsList || !input) return;
-  results = filterProjects(input.value);
+  const at = (p: ProjectRecord) => {
+    const i = openOrder.indexOf(p.id);
+    return i >= 0 ? i : openOrder.length;
+  };
+  results = [...filterProjects(input.value)].sort((a, b) => at(a) - at(b));
   activeIndex = Math.min(activeIndex, Math.max(0, results.length - 1));
   resultsList.innerHTML = '';
 
@@ -160,13 +215,15 @@ export function showProjectSwitcher(): void {
 
   overlay.style.display = 'flex';
   input.value = '';
-  activeIndex = 0;
 
   const activeId = appState.activeProjectId;
-  if (activeId) {
-    const idx = appState.projects.findIndex((p) => p.id === activeId);
-    if (idx >= 0) activeIndex = idx;
-  }
+  noteRecent(activeId);
+  const ordered = orderProjects(appState.projects, recentIds, attentionOf);
+  openOrder = ordered.map((p) => p.id);
+  // Start on the first project that is not the current one, so opening the
+  // palette and pressing Enter flips to the previous project.
+  const firstOther = ordered.findIndex((p) => p.id !== activeId);
+  activeIndex = firstOther >= 0 ? firstOther : 0;
 
   renderResults();
   input.focus();
