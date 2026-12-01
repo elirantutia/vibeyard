@@ -1,4 +1,6 @@
 import type { ITheme } from '@xterm/xterm';
+import type { Preferences } from '../shared/types.js';
+import { backdropIsActive, getTerminalSurfaceBackgroundColor } from './terminal-background-helpers.js';
 
 export const darkTerminalTheme: ITheme = {
   background: '#0e0f13',
@@ -48,4 +50,19 @@ export const lightTerminalTheme: ITheme = {
 
 export function getTerminalTheme(theme: 'dark' | 'light'): ITheme {
   return theme === 'light' ? lightTerminalTheme : darkTerminalTheme;
+}
+
+/**
+ * Theme for a live terminal surface: the base theme, with a translucent
+ * background while a backdrop is active so the wallpaper shows through.
+ * Every place that assigns `terminal.options.theme` must go through this,
+ * otherwise a plain theme re-apply paints the terminal opaque again.
+ */
+export function getTerminalThemeForSurface(theme: 'dark' | 'light', prefs: Preferences | undefined): ITheme {
+  const base = getTerminalTheme(theme);
+  if (!base.background || !backdropIsActive(prefs)) return base;
+  // Dark surfaces are pure black: the theme's tinted near-black lifts the
+  // wallpaper's shadows and washes it out. Light themes keep their own colour.
+  const surface = theme === 'dark' ? '#000000' : base.background;
+  return { ...base, background: getTerminalSurfaceBackgroundColor(prefs, surface) };
 }

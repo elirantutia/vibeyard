@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { darkTerminalTheme, lightTerminalTheme, getTerminalTheme } from './terminal-theme';
+import type { Preferences } from '../shared/types';
+import { darkTerminalTheme, lightTerminalTheme, getTerminalTheme, getTerminalThemeForSurface } from './terminal-theme';
 
 describe('darkTerminalTheme', () => {
   it('has the correct background', () => {
@@ -41,5 +42,22 @@ describe('cursor color', () => {
   it('uses the iris accent per theme', () => {
     expect(darkTerminalTheme.cursor).toBe('#8588f2');
     expect(lightTerminalTheme.cursor).toBe('#5a5ee6');
+  });
+});
+
+describe('getTerminalThemeForSurface()', () => {
+  const backdrop = { terminalBackgroundMode: 'preset', terminalBackgroundSurfaceAlpha: 0.4 } as Preferences;
+
+  it('returns the base theme untouched when no backdrop is active', () => {
+    expect(getTerminalThemeForSurface('dark', undefined)).toBe(darkTerminalTheme);
+    expect(getTerminalThemeForSurface('light', { terminalBackgroundMode: 'none' } as Preferences)).toBe(lightTerminalTheme);
+  });
+
+  it('uses pure black at the surface alpha for the dark theme', () => {
+    expect(getTerminalThemeForSurface('dark', backdrop).background).toBe('rgba(0,0,0,0.4)');
+  });
+
+  it('keeps the light theme background colour, at the surface alpha', () => {
+    expect(getTerminalThemeForSurface('light', backdrop).background).toBe('rgba(247,247,251,0.4)');
   });
 });

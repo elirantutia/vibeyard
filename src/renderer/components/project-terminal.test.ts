@@ -235,4 +235,31 @@ describe('applyThemeToAllShells()', () => {
 
     expect((instance.terminal as unknown as FakeTerminal).options.theme).toBe(lightTerminalTheme);
   });
+
+  it('creates and re-themes shell terminals translucent while a backdrop is active', async () => {
+    const { appState } = await import('../state.js');
+    const { initProjectTerminal, getShellTerminalInstance, getActiveShellSessionId, applyThemeToAllShells } = await import('./project-terminal.js');
+
+    const project = { id: 'proj1', path: '/project', terminalPanelOpen: true, terminalPanelHeight: 200, sessions: [] };
+    (appState as any).activeProject = project;
+    (appState as any).projects = [project];
+    (appState as any).preferences.theme = 'dark';
+    (appState as any).preferences.terminalBackgroundMode = 'preset';
+    (appState as any).preferences.terminalBackgroundSurfaceAlpha = 0.4;
+
+    initProjectTerminal();
+    stateHandlers['state-loaded']?.forEach(cb => cb());
+
+    const instance = getShellTerminalInstance(getActiveShellSessionId()!)!;
+    const options = (instance.terminal as unknown as FakeTerminal).options;
+
+    expect(options.allowTransparency).toBe(true);
+    expect((options.theme as { background: string }).background).toBe('rgba(0,0,0,0.4)');
+
+    // A theme re-apply (every preferences change) must not paint it opaque again.
+    applyThemeToAllShells('dark');
+    expect((instance.terminal as unknown as FakeTerminal).options.theme).toMatchObject({ background: 'rgba(0,0,0,0.4)' });
+
+    (appState as any).preferences.terminalBackgroundMode = 'none';
+  });
 });

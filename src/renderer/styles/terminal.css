@@ -487,3 +487,12 @@
   box-shadow: 0 0 9px -1px var(--color-critical);
 }
 .session-status-bar[data-state="crit"] .ssl-pct { color: var(--color-critical); }
+
+/*
+ * xterm ships `.xterm-viewport { background-color: #000 }` for scrollbar contrast. That layer sits
+ * behind `.xterm-screen`; with allowTransparency, cleared pixels show the viewport colour, so the
+ * opaque default would hide the main-area backdrop. A transparent viewport lets the wallpaper show.
+ */
+#main-area.main-area-has-backdrop .xterm .xterm-viewport {
+  background-color: transparent !important;
+}
