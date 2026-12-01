@@ -17,6 +17,7 @@ export function createGeneralSection(ctx: PreferencesContext): SectionController
   let confirmCloseCheckbox: HTMLInputElement | null = null;
   let externalControlCheckbox: HTMLInputElement | null = null;
   let copyOnSelectCheckbox: HTMLInputElement | null = null;
+  let sortByActivityCheckbox: HTMLInputElement | null = null;
 
   return {
     render(container) {
@@ -107,6 +108,10 @@ export function createGeneralSection(ctx: PreferencesContext): SectionController
       const copyOnSelect = toggleRow('pref-copy-on-select', t('general.copyOnSelect'), appState.preferences.copyOnSelect ?? false);
       copyOnSelectCheckbox = copyOnSelect.checkbox;
       container.appendChild(copyOnSelect.row);
+
+      const sortByActivity = toggleRow('pref-sort-projects-by-activity', 'Sort projects by recent activity', appState.preferences.sortProjectsByActivity ?? false);
+      sortByActivityCheckbox = sortByActivity.checkbox;
+      container.appendChild(sortByActivity.row);
     },
 
     save() {
@@ -118,6 +123,7 @@ export function createGeneralSection(ctx: PreferencesContext): SectionController
       if (confirmCloseCheckbox) appState.setPreference('confirmCloseWorkingSession', confirmCloseCheckbox.checked);
       if (externalControlCheckbox) appState.setPreference('externalControlEnabled', externalControlCheckbox.checked);
       if (copyOnSelectCheckbox) appState.setPreference('copyOnSelect', copyOnSelectCheckbox.checked);
+      if (sortByActivityCheckbox) appState.setPreference('sortProjectsByActivity', sortByActivityCheckbox.checked);
       if (providerSelect) appState.setPreference('defaultProvider', providerSelect.getValue() as ProviderId);
     },
 
