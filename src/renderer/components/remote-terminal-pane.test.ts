@@ -127,6 +127,28 @@ describe('applyThemeToAllRemoteTerminals()', () => {
 
     expect((instance.terminal as unknown as FakeTerminal).options.theme).toBe(lightTerminalTheme);
   });
+
+  it('creates and re-themes remote terminals translucent while a backdrop is active', async () => {
+    const { appState } = await import('../state.js');
+    const { createRemoteTerminalPane, getRemoteTerminalInstance, applyThemeToAllRemoteTerminals, _resetForTesting } = await import('./remote-terminal-pane.js');
+
+    appState.preferences.theme = 'dark';
+    appState.preferences.terminalBackgroundMode = 'preset';
+    appState.preferences.terminalBackgroundSurfaceAlpha = 0.4;
+
+    _resetForTesting();
+    createRemoteTerminalPane('remote-surface', 'readonly', 80, 24, () => {});
+    const options = (getRemoteTerminalInstance('remote-surface')!.terminal as unknown as FakeTerminal).options;
+
+    expect(options.allowTransparency).toBe(true);
+    expect((options.theme as { background: string }).background).toBe('rgba(0,0,0,0.4)');
+
+    // A theme re-apply (every preferences change) must not paint it opaque again.
+    applyThemeToAllRemoteTerminals('dark');
+    expect((options.theme as { background: string }).background).toBe('rgba(0,0,0,0.4)');
+
+    appState.preferences.terminalBackgroundMode = 'none';
+  });
 });
 
 describe('attachRemoteToContainer()', () => {

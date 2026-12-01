@@ -15,6 +15,7 @@ import { init as initSessionUnread } from './session-unread.js';
 import { init as initGithubUnread } from './github-unread.js';
 import { initProjectTerminal, handleShellPtyData, handleShellPtyExit, isShellSessionId, applyThemeToAllShells } from './components/project-terminal.js';
 import { syncTerminalRenderers } from './components/terminal-utils.js';
+import { refreshTerminalBackdropFromPreferences } from './terminal-backdrop.js';
 import { startPolling as startGitPolling } from './git-status.js';
 import { initDebugPanel, logDebugEvent } from './components/debug-panel.js';
 import { initGitPanel } from './components/git-panel.js';
@@ -250,6 +251,7 @@ async function main(): Promise<void> {
   // Apply theme from loaded preferences
   const initialTheme = appState.preferences.theme ?? 'dark';
   document.documentElement.dataset.theme = initialTheme;
+  void refreshTerminalBackdropFromPreferences(appState.preferences);
 
   // Re-apply theme (and re-theme terminals) whenever preferences change.
   // Also handles locale change: re-translate the open preferences modal in
@@ -260,6 +262,10 @@ async function main(): Promise<void> {
   appState.on('preferences-changed', () => {
     const theme = appState.preferences.theme ?? 'dark';
     document.documentElement.dataset.theme = theme;
+    // Backdrop first: it toggles the #main-area class the transparent
+    // .xterm-viewport rule keys off. The theme re-applies below then go through
+    // getTerminalThemeForSurface, so they keep the translucent background.
+    void refreshTerminalBackdropFromPreferences(appState.preferences);
     applyThemeToAllTerminals(theme);
     applyThemeToAllShells(theme);
     applyThemeToAllRemoteTerminals(theme);

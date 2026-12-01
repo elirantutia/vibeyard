@@ -404,9 +404,19 @@ export interface Preferences {
     input: boolean;
     completed: boolean;
   };
+  /** Terminal backdrop (Appearance): background mode + preset/image + dim/surface alpha. */
+  terminalBackgroundMode?: TerminalBackgroundMode;
+  terminalBackgroundPresetId?: string;
+  terminalBackgroundImagePath?: string | null;
+  /** 0–1 strength of the scrim painted over the backdrop. */
+  terminalBackgroundDim?: number;
+  /** 0–1 opacity of the terminal surface over the backdrop. */
+  terminalBackgroundSurfaceAlpha?: number;
   boardCardMetrics?: boolean;
   chromeImport?: ChromeImportSummary;
 }
+
+export type TerminalBackgroundMode = 'none' | 'preset' | 'custom';
 
 // --- Chrome Import ---
 

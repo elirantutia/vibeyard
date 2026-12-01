@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { mockMatchesAnyShortcut, mockPlatform, mockPreferences, webglState } = vi.hoisted(() => ({
   mockMatchesAnyShortcut: vi.fn(() => false),
   mockPlatform: { isMac: false, isWin: false, isLinux: true },
-  mockPreferences: { copyOnSelect: false, bidiTextEnabled: false } as { copyOnSelect: boolean; bidiTextEnabled: boolean },
+  mockPreferences: { copyOnSelect: false, bidiTextEnabled: false } as { copyOnSelect: boolean; bidiTextEnabled: boolean; terminalBackgroundMode?: 'none' | 'preset' | 'custom' },
   webglState: {
     shouldThrow: false,
     lastInstance: null as null | { dispose: ReturnType<typeof vi.fn>; fireContextLoss: () => void },
@@ -38,7 +38,9 @@ vi.mock('@xterm/addon-webgl', () => ({
   },
 }));
 
-import { _resetForTesting as resetRendererRegistry, attachClipboardCopyHandler, attachCopyOnSelect, collapseArmedTextareaOnContextMenu, initTerminalRenderer, releaseTerminalRenderer, syncTerminalRenderers } from './terminal-utils.js';
+import { _resetForTesting as resetRendererRegistry, attachClipboardCopyHandler, attachCopyOnSelect, collapseArmedTextareaOnContextMenu, initTerminalRenderer, refreshTerminalSurfaces, releaseTerminalRenderer, syncTerminalRenderers } from './terminal-utils.js';
+import { getTerminalTheme } from '../terminal-theme.js';
+import type { Preferences } from '../../shared/types.js';
 
 const mockClipboardWrite = vi.fn().mockResolvedValue(undefined);
 const mockClipboardRead = vi.fn();
@@ -456,6 +458,7 @@ describe('initTerminalRenderer', () => {
     webglState.shouldThrow = false;
     webglState.lastInstance = null;
     mockPreferences.bidiTextEnabled = false;
+    mockPreferences.terminalBackgroundMode = 'none';
     resetRendererRegistry();
   });
 
@@ -541,6 +544,90 @@ describe('initTerminalRenderer', () => {
     syncTerminalRenderers();
     expect(addon.dispose).toHaveBeenCalledTimes(1);
     expect(terminal.loadAddon).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('terminal backdrop renderer + surface', () => {
+  // WebGL paints every cell background opaque, so a backdrop needs the DOM
+  // renderer and a translucent theme background on every open terminal.
+  const makeTerminal = () => ({ loadAddon: vi.fn(), options: {} as { theme?: { background?: string } } });
+  const prefs = (p: Partial<Preferences>) => ({ ...mockPreferences, ...p }) as unknown as Preferences;
+
+  beforeEach(() => {
+    webglState.shouldThrow = false;
+    webglState.lastInstance = null;
+    mockPreferences.bidiTextEnabled = false;
+    mockPreferences.terminalBackgroundMode = 'none';
+    resetRendererRegistry();
+  });
+
+  it('skips WebGL at open while a backdrop is active', () => {
+    mockPreferences.terminalBackgroundMode = 'preset';
+    const terminal = makeTerminal();
+
+    initTerminalRenderer(terminal as any);
+
+    expect(terminal.loadAddon).not.toHaveBeenCalled();
+  });
+
+  it('disposes WebGL when a backdrop is turned on, and reloads when turned off', () => {
+    const terminal = makeTerminal();
+    initTerminalRenderer(terminal as any);
+    const first = webglState.lastInstance!;
+
+    mockPreferences.terminalBackgroundMode = 'preset';
+    syncTerminalRenderers();
+    expect(first.dispose).toHaveBeenCalledTimes(1);
+
+    mockPreferences.terminalBackgroundMode = 'none';
+    syncTerminalRenderers();
+    expect(terminal.loadAddon).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the DOM renderer for bidi text after the backdrop is turned off', () => {
+    mockPreferences.bidiTextEnabled = true;
+    mockPreferences.terminalBackgroundMode = 'preset';
+    const terminal = makeTerminal();
+    initTerminalRenderer(terminal as any);
+
+    mockPreferences.terminalBackgroundMode = 'none';
+    syncTerminalRenderers();
+
+    expect(terminal.loadAddon).not.toHaveBeenCalled();
+  });
+
+  it('refreshTerminalSurfaces previews unsaved preferences on open terminals', () => {
+    const terminal = makeTerminal();
+    initTerminalRenderer(terminal as any);
+    const addon = webglState.lastInstance!;
+
+    // Saved preferences still say "no backdrop"; the preview must not need them.
+    refreshTerminalSurfaces(prefs({ terminalBackgroundMode: 'preset', terminalBackgroundSurfaceAlpha: 0.4 }));
+
+    expect(addon.dispose).toHaveBeenCalledTimes(1);
+    expect(terminal.options.theme!.background).toBe('rgba(0,0,0,0.4)');
+  });
+
+  it('refreshTerminalSurfaces restores the opaque theme and WebGL when the preview is reverted', () => {
+    const terminal = makeTerminal();
+    initTerminalRenderer(terminal as any);
+    refreshTerminalSurfaces(prefs({ terminalBackgroundMode: 'preset' }));
+
+    refreshTerminalSurfaces(prefs({ terminalBackgroundMode: 'none' }));
+
+    expect(terminal.options.theme).toEqual(getTerminalTheme('dark'));
+    expect(terminal.loadAddon).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses the light theme background for the translucent surface', () => {
+    const terminal = makeTerminal();
+    initTerminalRenderer(terminal as any);
+
+    refreshTerminalSurfaces(prefs({ theme: 'light', terminalBackgroundMode: 'preset', terminalBackgroundSurfaceAlpha: 0.5 }));
+
+    const lightBg = getTerminalTheme('light').background!;
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(lightBg.slice(i, i + 2), 16));
+    expect(terminal.options.theme!.background).toBe(`rgba(${r},${g},${b},0.5)`);
   });
 });
 
