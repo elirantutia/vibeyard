@@ -314,6 +314,19 @@
   font-size: 13px;
 }
 
+/* Other rows use the sidebar's .project-status dot (sidebar.css) for live status. */
+.quick-open-current-marker {
+  color: var(--accent);
+  font-size: 10px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.quick-open-item.current .quick-open-filename,
+.quick-open-item.unread .quick-open-filename {
+  color: var(--accent);
+}
+
 /* Markdown view toggle */
 .file-reader-view-toggle {
   display: flex;
