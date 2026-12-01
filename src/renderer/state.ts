@@ -3,6 +3,7 @@ import type { SessionRecord, ProjectRecord, Preferences, PersistedState, Archive
 import { getProviderCapabilities, getProviderAvailabilitySnapshot } from './provider-availability.js';
 import { basename } from '../shared/platform.js';
 import { isCliSession } from './session-utils.js';
+import { resolveCliSessionPtyCwd } from './session-pty-cwd.js';
 import { archiveSession as archiveSessionPure } from './state/session-archive.js';
 import {
   buildResumedSession,
@@ -857,14 +858,23 @@ class AppState {
    * that was never prompted has an id but no transcript and would fail to resume.
    */
   private isArchivable(session: SessionRecord, project: ProjectRecord): boolean {
-    if (!session.cliSessionId) return false;
+    const cliSessionId = session.cliSessionId;
+    if (!cliSessionId) return false;
     const providerId = session.providerId ?? 'claude';
-    return window.vibeyard.session.transcriptExistsSync(
-      providerId,
-      session.cliSessionId,
-      project.path,
-      this.profileConfigDir(providerId, session.profileId),
-    );
+    const configDir = this.profileConfigDir(providerId, session.profileId);
+    return this.transcriptCwds(project, session).some((cwd) =>
+      window.vibeyard.session.transcriptExistsSync(providerId, cliSessionId, cwd, configDir));
+  }
+
+  /**
+   * Directories a session's transcript may be filed under. Claude keys transcripts
+   * by the cwd the CLI was spawned in, so a tab living in a linked worktree stores
+   * its transcript under that worktree, not the project root. The root stays as a
+   * fallback for a tab that was pinned to a worktree after it had been spawned.
+   */
+  private transcriptCwds(project: ProjectRecord, session: Pick<SessionRecord, 'type' | 'gitWorktreePath'>): string[] {
+    const cwd = resolveCliSessionPtyCwd(project.path, session);
+    return cwd === project.path ? [cwd] : [cwd, project.path];
   }
 
   private archiveSession(project: ProjectRecord, session: SessionRecord): void {
@@ -929,12 +939,12 @@ class AppState {
     const archived = project.sessionHistory?.find((a) => a.id === archivedSessionId);
     if (!archived || !archived.cliSessionId) return undefined;
 
-    const exists = await window.vibeyard.session.transcriptExists(
-      archived.providerId,
-      archived.cliSessionId,
-      project.path,
-      this.profileConfigDir(archived.providerId, archived.profileId),
-    );
+    const configDir = this.profileConfigDir(archived.providerId, archived.profileId);
+    let exists = false;
+    for (const cwd of this.transcriptCwds(project, { gitWorktreePath: archived.gitWorktreePath })) {
+      exists = await window.vibeyard.session.transcriptExists(archived.providerId, archived.cliSessionId, cwd, configDir);
+      if (exists) break;
+    }
     if (!exists) {
       this.removeHistoryEntry(projectId, archivedSessionId);
       return undefined;
