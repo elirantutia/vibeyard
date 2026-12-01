@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 class FakeTerminal {
+  rows = 24;
   options: Record<string, unknown>;
+  refresh = vi.fn();
 
   constructor(options: Record<string, unknown> = {}) {
     this.options = options;
@@ -126,6 +128,43 @@ describe('applyThemeToAllRemoteTerminals()', () => {
     const instance = getRemoteTerminalInstance('remote-2')!;
 
     expect((instance.terminal as unknown as FakeTerminal).options.theme).toBe(lightTerminalTheme);
+  });
+});
+
+describe('remote terminal font size', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    vi.stubGlobal('document', new FakeDocument());
+  });
+
+  it('creates remote terminals at the preferred size, defaulting to 14', async () => {
+    const { appState } = await import('../state.js');
+    const { createRemoteTerminalPane, getRemoteTerminalInstance, _resetForTesting } = await import('./remote-terminal-pane.js');
+
+    _resetForTesting();
+    createRemoteTerminalPane('remote-font-1', 'readonly', 80, 24, () => {});
+    (appState.preferences as { terminalFontSize?: number }).terminalFontSize = 20;
+    createRemoteTerminalPane('remote-font-2', 'readonly', 80, 24, () => {});
+
+    expect((getRemoteTerminalInstance('remote-font-1')!.terminal as unknown as FakeTerminal).options.fontSize).toBe(14);
+    expect((getRemoteTerminalInstance('remote-font-2')!.terminal as unknown as FakeTerminal).options.fontSize).toBe(20);
+  });
+
+  it('re-sizes and redraws every remote terminal', async () => {
+    const { createRemoteTerminalPane, getRemoteTerminalInstance, applyFontSizeToAllRemoteTerminals, _resetForTesting } = await import('./remote-terminal-pane.js');
+
+    _resetForTesting();
+    createRemoteTerminalPane('remote-font-3', 'readonly', 80, 24, () => {});
+    createRemoteTerminalPane('remote-font-4', 'readwrite', 80, 24, () => {});
+
+    applyFontSizeToAllRemoteTerminals(18);
+
+    for (const id of ['remote-font-3', 'remote-font-4']) {
+      const term = getRemoteTerminalInstance(id)!.terminal as unknown as FakeTerminal;
+      expect(term.options.fontSize).toBe(18);
+      expect(term.refresh).toHaveBeenCalledWith(0, 23);
+    }
   });
 });
 

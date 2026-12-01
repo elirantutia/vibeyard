@@ -3,7 +3,7 @@ import { initSidebar, promptNewProject } from './components/sidebar.js';
 import { initTabBar } from './components/tab-bar.js';
 import { initSplitLayout } from './components/split-layout.js';
 import { initKeybindings } from './keybindings.js';
-import { handlePtyData, destroyTerminal, updateCostDisplay, updateContextDisplay, applyThemeToAllTerminals, refreshCostDisplays, rateLimitAccountKey } from './components/terminal-pane.js';
+import { handlePtyData, destroyTerminal, updateCostDisplay, updateContextDisplay, applyThemeToAllTerminals, applyFontSizeToAllTerminals, refreshCostDisplays, rateLimitAccountKey } from './components/terminal-pane.js';
 import { setIdle, setHookStatus, notifyInterrupt, setBackgroundTasks } from './session-activity.js';
 import { parseCost, setCostData, onChange as onCostChange } from './session-cost.js';
 import { applyCliSessionName } from './session-title.js';
@@ -13,7 +13,7 @@ import { initNotificationSound } from './notification-sound.js';
 import { initNotificationDesktop } from './notification-desktop.js';
 import { init as initSessionUnread } from './session-unread.js';
 import { init as initGithubUnread } from './github-unread.js';
-import { initProjectTerminal, handleShellPtyData, handleShellPtyExit, isShellSessionId, applyThemeToAllShells } from './components/project-terminal.js';
+import { initProjectTerminal, handleShellPtyData, handleShellPtyExit, isShellSessionId, applyThemeToAllShells, applyFontSizeToAllShells } from './components/project-terminal.js';
 import { syncTerminalRenderers } from './components/terminal-utils.js';
 import { startPolling as startGitPolling } from './git-status.js';
 import { initDebugPanel, logDebugEvent } from './components/debug-panel.js';
@@ -39,7 +39,7 @@ import type { InspectorEvent } from '../shared/types.js';
 import { getContext } from './session-context.js';
 import { initSessionInspector } from './components/session-inspector.js';
 import { initFilePrompt } from './components/file-prompt.js';
-import { applyThemeToAllRemoteTerminals } from './components/remote-terminal-pane.js';
+import { applyThemeToAllRemoteTerminals, applyFontSizeToAllRemoteTerminals } from './components/remote-terminal-pane.js';
 import { loadProviderMetas } from './provider-availability.js';
 import { setLocale as setI18nLocale, getLocale } from './i18n.js';
 import { resolveSystemLocale } from './system-locale.js';
@@ -60,6 +60,7 @@ import { initBoard } from './components/board/board-view.js';
 import { initBoardSessionSync } from './board-session-sync.js';
 import { initTeamView } from './components/team/team-view.js';
 import { getZoomFactor } from './zoom.js';
+import { getEffectiveTerminalFontSize } from './terminal-font-size.js';
 import { confirmAppClose } from './session-close.js';
 
 let isQuitting = false;
@@ -257,7 +258,18 @@ async function main(): Promise<void> {
   // until a follow-up PR translates them.
   let lastLocale = getLocale();
   let lastAutoTitle = appState.preferences.autoTitleEnabled;
+  // New terminals read the font size at construction; existing ones are re-sized
+  // only when the value actually changes, because a refit makes the CLI redraw.
+  let lastTerminalFontSize = getEffectiveTerminalFontSize();
   appState.on('preferences-changed', () => {
+    const terminalFontSize = getEffectiveTerminalFontSize();
+    if (terminalFontSize !== lastTerminalFontSize) {
+      lastTerminalFontSize = terminalFontSize;
+      applyFontSizeToAllTerminals(terminalFontSize);
+      applyFontSizeToAllShells(terminalFontSize);
+      applyFontSizeToAllRemoteTerminals(terminalFontSize);
+    }
+
     const theme = appState.preferences.theme ?? 'dark';
     document.documentElement.dataset.theme = theme;
     applyThemeToAllTerminals(theme);

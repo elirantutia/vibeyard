@@ -40,6 +40,7 @@ class FakeTerminal {
   open(): void {}
   write(): void {}
   focus(): void { this.focusCount++; }
+  refresh = vi.fn();
   dispose(): void {}
 }
 
@@ -558,6 +559,62 @@ describe('applyThemeToAllTerminals()', () => {
     const instance = getTerminalInstance('claude-theme-2')!;
 
     expect((instance.terminal as unknown as FakeTerminal).options.theme).toBe(lightTerminalTheme);
+  });
+});
+
+describe('terminal font size', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+
+    vi.stubGlobal('document', new FakeDocument());
+    vi.stubGlobal('window', makeWindowStub());
+    vi.stubGlobal('navigator', { platform: 'MacIntel', clipboard: { writeText: mockClipboardWrite } });
+  });
+
+  it('creates terminals at the default size when the preference is unset', async () => {
+    const { createTerminalPane, getTerminalInstance } = await import('./terminal-pane.js');
+
+    createTerminalPane('font-default', '/project', null, false, '', 'claude');
+
+    expect((getTerminalInstance('font-default')!.terminal as unknown as FakeTerminal).options.fontSize).toBe(14);
+  });
+
+  it('creates terminals at the preferred size', async () => {
+    const { appState } = await import('../state.js');
+    const { createTerminalPane, getTerminalInstance } = await import('./terminal-pane.js');
+
+    (appState.preferences as { terminalFontSize?: number }).terminalFontSize = 18;
+    createTerminalPane('font-pref', '/project', null, false, '', 'claude');
+
+    expect((getTerminalInstance('font-pref')!.terminal as unknown as FakeTerminal).options.fontSize).toBe(18);
+  });
+
+  it('re-sizes every terminal, redraws it, and refits only the visible ones', async () => {
+    const { createTerminalPane, showPane, fitTerminal, applyFontSizeToAllTerminals, getTerminalInstance } = await import('./terminal-pane.js');
+    const mockResize = (window as any).vibeyard.pty.resize;
+
+    createTerminalPane('font-visible', '/project', null, false, '', 'claude');
+    createTerminalPane('font-hidden', '/project', null, false, '', 'claude');
+    showPane('font-visible', false);
+    const visible = getTerminalInstance('font-visible')!.terminal as unknown as FakeTerminal;
+    const hidden = getTerminalInstance('font-hidden')!.terminal as unknown as FakeTerminal;
+    fitTerminal('font-visible');
+    mockResize.mockClear();
+
+    // A bigger font fits fewer cells; the fake FitAddon does not measure, so
+    // stand in for the new geometry the real one would compute.
+    visible.cols = 90;
+    visible.rows = 22;
+    applyFontSizeToAllTerminals(18);
+
+    expect(visible.options.fontSize).toBe(18);
+    expect(hidden.options.fontSize).toBe(18);
+    expect(visible.refresh).toHaveBeenCalledWith(0, 21);
+    expect(hidden.refresh).toHaveBeenCalledWith(0, 29);
+    expect(mockResize).toHaveBeenCalledTimes(1);
+    expect(mockResize).toHaveBeenCalledWith('font-visible', 90, 22);
   });
 });
 

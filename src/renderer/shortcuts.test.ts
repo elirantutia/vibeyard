@@ -342,6 +342,27 @@ describe('ShortcutManager', () => {
     expect(handler).toHaveBeenCalled();
   });
 
+  it('an unbound shortcut matches no key event until the user binds it', async () => {
+    const { ShortcutManager } = await import('./shortcuts');
+    const mgr = new ShortcutManager();
+    const handler = vi.fn();
+    mgr.registerHandler('terminal-font-increase', handler);
+    mgr.registerHandler('terminal-font-decrease', handler);
+    expect(mgr.getKeys('terminal-font-increase')).toBe('');
+
+    // Bare keys are the only events whose modifiers line up with an empty accelerator.
+    for (const key of ['a', '=', '+', '-', ' ', 'Enter', 'Escape', 'Dead', 'Unidentified', '']) {
+      const e = makeKeyEvent({ key });
+      expect(mgr.matchEvent(e)).toBe(false);
+      expect(mgr.matchesAnyShortcut(e)).toBe(false);
+    }
+    expect(handler).not.toHaveBeenCalled();
+
+    mockAppState.preferences.keybindings = { 'terminal-font-increase': 'CmdOrCtrl+Shift+K' };
+    expect(mgr.matchEvent(makeKeyEvent({ key: 'K', metaKey: true, shiftKey: true }))).toBe(true);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
   it('matchEvent handles F-key shortcuts', async () => {
     const { ShortcutManager } = await import('./shortcuts');
     const mgr = new ShortcutManager();

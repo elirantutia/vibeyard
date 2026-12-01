@@ -3,6 +3,7 @@ import { getTerminalTheme } from '../terminal-theme.js';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { appState } from '../state.js';
+import { getEffectiveTerminalFontSize, applyXtermFontSize } from '../terminal-font-size.js';
 import { fitAllVisible } from './terminal-pane.js';
 import { destroySearchBar, hideSearchBar } from './search-bar.js';
 import { shortcutManager, displayKeys } from '../shortcuts.js';
@@ -69,7 +70,7 @@ function createShell(projectId: string): ShellTerminalInstance {
 
   const terminal = new Terminal({
     theme: getTerminalTheme(appState.preferences.theme ?? 'dark'),
-    fontSize: 14,
+    fontSize: getEffectiveTerminalFontSize(),
     fontFamily: "'JetBrains Mono', 'Fira Code', 'SF Mono', Menlo, monospace",
     cursorBlink: true,
     allowProposedApi: true,
@@ -475,4 +476,15 @@ export function applyThemeToAllShells(theme: 'dark' | 'light'): void {
       instance.terminal.options.theme = termTheme;
     }
   }
+}
+
+/** Apply a font size to every shell terminal and refit the visible one. */
+export function applyFontSizeToAllShells(fontSize: number): void {
+  for (const list of shells.values()) {
+    for (const instance of list) {
+      applyXtermFontSize(instance.terminal, fontSize);
+    }
+  }
+  // Background shells are fitted when their tab is next selected.
+  fitActiveShell();
 }

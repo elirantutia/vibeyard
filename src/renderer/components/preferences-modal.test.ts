@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockState = vi.hoisted(() => ({
   preferences: {
@@ -303,6 +303,69 @@ describe('showPreferencesModal theme preference', () => {
 
     expect(selectState.instances.get('pref-theme')?.destroyCount).toBe(1);
     expect(selectState.instances.get('pref-zoom')?.destroyCount).toBe(1);
+    expect(selectState.instances.get('pref-terminal-font-size')?.destroyCount).toBe(1);
+  });
+
+  describe('terminal font size', () => {
+    const prefs = mockState.preferences as { terminalFontSize?: number };
+
+    afterEach(() => {
+      delete prefs.terminalFontSize;
+    });
+
+    it('shows the default size when the preference is unset', async () => {
+      const { showPreferencesModal } = await import('./preferences-modal.js');
+
+      showPreferencesModal();
+      selectPreferencesSection('appearance');
+
+      expect(selectState.instances.get('pref-terminal-font-size')?.getValue()).toBe('14');
+    });
+
+    it('shows the persisted size', async () => {
+      prefs.terminalFontSize = 18;
+      const { showPreferencesModal } = await import('./preferences-modal.js');
+
+      showPreferencesModal();
+      selectPreferencesSection('appearance');
+
+      expect(selectState.instances.get('pref-terminal-font-size')?.getValue()).toBe('18');
+    });
+
+    it('saves a changed size on Done', async () => {
+      const { showPreferencesModal } = await import('./preferences-modal.js');
+
+      showPreferencesModal();
+      selectPreferencesSection('appearance');
+      selectState.instances.get('pref-terminal-font-size')!.setValue('20');
+
+      expect(mockState.setPreference).not.toHaveBeenCalledWith('terminalFontSize', expect.anything());
+
+      click(getElement('preferences-confirm'));
+
+      expect(mockState.setPreference).toHaveBeenCalledWith('terminalFontSize', 20);
+    });
+
+    it('does not write the preference when the size is unchanged', async () => {
+      const { showPreferencesModal } = await import('./preferences-modal.js');
+
+      showPreferencesModal();
+      selectPreferencesSection('appearance');
+      click(getElement('preferences-confirm'));
+
+      expect(mockState.setPreference).not.toHaveBeenCalledWith('terminalFontSize', expect.anything());
+    });
+
+    it('does not write the preference on cancel', async () => {
+      const { showPreferencesModal } = await import('./preferences-modal.js');
+
+      showPreferencesModal();
+      selectPreferencesSection('appearance');
+      selectState.instances.get('pref-terminal-font-size')!.setValue('20');
+      click(getElement('preferences-cancel'));
+
+      expect(mockState.setPreference).not.toHaveBeenCalledWith('terminalFontSize', expect.anything());
+    });
   });
 
   it('lists the Help menu item directly above About', async () => {
