@@ -30,6 +30,7 @@ class FakeTerminal {
   open(): void {}
   write(): void {}
   focus(): void {}
+  refresh = vi.fn();
   dispose(): void {}
 }
 
@@ -234,5 +235,69 @@ describe('applyThemeToAllShells()', () => {
     const instance = getShellTerminalInstance(sessionId)!;
 
     expect((instance.terminal as unknown as FakeTerminal).options.theme).toBe(lightTerminalTheme);
+  });
+});
+
+describe('shell terminal font size', () => {
+  let stateHandlers: Record<string, (() => void)[]>;
+  const mockResize = vi.fn();
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+
+    stateHandlers = {};
+    mockStateOn.mockImplementation((event: string, cb: () => void) => {
+      if (!stateHandlers[event]) stateHandlers[event] = [];
+      stateHandlers[event].push(cb);
+    });
+
+    vi.stubGlobal('document', makeFakeDocument());
+    vi.stubGlobal('window', {
+      vibeyard: {
+        pty: { write: mockPtyWrite, kill: vi.fn(), resize: mockResize, createShell: vi.fn() },
+      },
+    });
+    vi.stubGlobal('navigator', { clipboard: { writeText: mockClipboardWrite } });
+    vi.stubGlobal('ResizeObserver', class { observe(): void {} });
+    vi.stubGlobal('requestAnimationFrame', (cb: () => void) => cb());
+  });
+
+  async function openShell(fontSize?: number) {
+    const { appState } = await import('../state.js');
+    const mod = await import('./project-terminal.js');
+
+    const project = { id: 'proj1', path: '/project', terminalPanelOpen: true, terminalPanelHeight: 200, sessions: [] };
+    (appState as any).activeProject = project;
+    (appState as any).projects = [project];
+    if (fontSize !== undefined) (appState as any).preferences.terminalFontSize = fontSize;
+
+    mod.initProjectTerminal();
+    stateHandlers['state-loaded']?.forEach(cb => cb());
+
+    const sessionId = mod.getActiveShellSessionId()!;
+    const term = mod.getShellTerminalInstance(sessionId)!.terminal as unknown as FakeTerminal;
+    return { mod, sessionId, term };
+  }
+
+  it('creates shell terminals at the default size when the preference is unset', async () => {
+    const { term } = await openShell();
+    expect(term.options.fontSize).toBe(14);
+  });
+
+  it('creates shell terminals at the preferred size', async () => {
+    const { term } = await openShell(16);
+    expect(term.options.fontSize).toBe(16);
+  });
+
+  it('re-sizes, redraws and refits the active shell', async () => {
+    const { mod, sessionId, term } = await openShell();
+    mockResize.mockClear();
+
+    mod.applyFontSizeToAllShells(18);
+
+    expect(term.options.fontSize).toBe(18);
+    expect(term.refresh).toHaveBeenCalledWith(0, 29);
+    expect(mockResize).toHaveBeenCalledWith(sessionId, 120, 30);
   });
 });

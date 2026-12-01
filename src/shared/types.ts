@@ -364,6 +364,8 @@ export interface Preferences {
   /** Allow tabs to control tabs via vibeyard-ctl. Off by default. */
   externalControlEnabled: boolean;
   zoomFactor?: number;
+  /** Terminal font size in px (Appearance); independent of the interface `zoomFactor`. */
+  terminalFontSize?: number;
   defaultProvider?: ProviderId;
   /** UI language tag. See `Locale` for the supported set. */
   locale?: Locale;

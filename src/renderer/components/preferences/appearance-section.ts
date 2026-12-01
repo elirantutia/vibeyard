@@ -1,6 +1,7 @@
 import { appState } from '../../state.js';
 import { createCustomSelect, type CustomSelectInstance } from '../custom-select.js';
 import { applyZoom, getZoomFactor, ZOOM_STEPS } from '../../zoom.js';
+import { getEffectiveTerminalFontSize, TERMINAL_FONT_SIZE_OPTIONS } from '../../terminal-font-size.js';
 import { t } from '../../i18n.js';
 import type { PreferencesContext, SectionController } from './section.js';
 import { sectionDesc, subheading, toggleRow } from './shared.js';
@@ -13,6 +14,7 @@ type ActiveStatuses = NonNullable<Preferences['activeSessionStatuses']>;
 export function createAppearanceSection(ctx: PreferencesContext): SectionController {
   let themeSelect: CustomSelectInstance | null = null;
   let zoomSelect: CustomSelectInstance | null = null;
+  let terminalFontSelect: CustomSelectInstance | null = null;
   let zoomPrefUnsub: (() => void) | null = null;
   let sidebarCheckboxes: Record<keyof SidebarViews, HTMLInputElement> | null = null;
   let statusCheckboxes: Record<keyof ActiveStatuses, HTMLInputElement> | null = null;
@@ -29,6 +31,7 @@ export function createAppearanceSection(ctx: PreferencesContext): SectionControl
     render(container) {
       if (themeSelect) themeSelect.destroy();
       if (zoomSelect) zoomSelect.destroy();
+      if (terminalFontSelect) terminalFontSelect.destroy();
 
       const themeRow = document.createElement('div');
       themeRow.className = 'modal-toggle-field';
@@ -63,6 +66,20 @@ export function createAppearanceSection(ctx: PreferencesContext): SectionControl
       });
 
       container.appendChild(subheading(t('appearance.terminal')));
+
+      // Independent of the interface zoom above; saved on Done.
+      const fontRow = document.createElement('div');
+      fontRow.className = 'modal-toggle-field';
+      const fontLabel = document.createElement('label');
+      fontLabel.textContent = t('appearance.terminalFontSize');
+      terminalFontSelect = createCustomSelect(
+        'pref-terminal-font-size',
+        TERMINAL_FONT_SIZE_OPTIONS.map((n) => ({ value: String(n), label: `${n}px` })),
+        String(getEffectiveTerminalFontSize()),
+      );
+      fontRow.appendChild(fontLabel);
+      fontRow.appendChild(terminalFontSelect.element);
+      container.appendChild(fontRow);
 
       const bidiText = toggleRow('pref-bidi-text', t('appearance.bidiText'), appState.preferences.bidiTextEnabled ?? false);
       bidiTextCheckbox = bidiText.checkbox;
@@ -121,6 +138,12 @@ export function createAppearanceSection(ctx: PreferencesContext): SectionControl
 
     save() {
       if (themeSelect) appState.setPreference('theme', themeSelect.getValue() as 'dark' | 'light');
+      if (terminalFontSelect) {
+        const fontSize = Number.parseInt(terminalFontSelect.getValue(), 10);
+        if (Number.isFinite(fontSize) && fontSize !== getEffectiveTerminalFontSize()) {
+          appState.setPreference('terminalFontSize', fontSize);
+        }
+      }
       if (sidebarCheckboxes) {
         appState.setPreference('sidebarViews', {
           gitPanel: sidebarCheckboxes.gitPanel.checked,
@@ -157,8 +180,10 @@ export function createAppearanceSection(ctx: PreferencesContext): SectionControl
       unsubZoom();
       if (themeSelect) themeSelect.destroy();
       if (zoomSelect) zoomSelect.destroy();
+      if (terminalFontSelect) terminalFontSelect.destroy();
       themeSelect = null;
       zoomSelect = null;
+      terminalFontSelect = null;
       bidiTextCheckbox = null;
       usageLimitsCheckbox = null;
     },

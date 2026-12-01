@@ -27,6 +27,7 @@
     "themeLight": "浅色",
     "zoom": "缩放",
     "terminal": "终端",
+    "terminalFontSize": "字体大小",
     "bidiText": "双向文字（希伯来语/阿拉伯语）",
     "bidiTextDesc": "关闭终端的 GPU 加速渲染，使从右到左的文字按正确方向显示。输出量大时速度较慢，且在从右到左的文本中选择时可能高亮错误的字符。",
     "usageLimits": "在状态栏显示套餐用量限额",

@@ -11,6 +11,7 @@ import { getRateLimits, formatResetIn, type LimitKey, type LimitWindow } from '.
 import type { ProviderId } from '../types.js';
 import { getProviderCapabilities } from '../provider-availability.js';
 import { appState } from '../state.js';
+import { getEffectiveTerminalFontSize, applyXtermFontSize } from '../terminal-font-size.js';
 import { FilePathLinkProvider, GithubLinkProvider } from './terminal-link-provider.js';
 import { attachClipboardCopyHandler, attachCopyOnSelect, collapseArmedTextareaOnContextMenu, initTerminalRenderer, releaseTerminalRenderer, wrapBracketedPaste } from './terminal-utils.js';
 import { FILE_PATH_DRAG_TYPE, NATIVE_FILES_DRAG_TYPE } from '../drag-types.js';
@@ -101,7 +102,7 @@ export function createTerminalPane(
 
   const terminal = new Terminal({
     theme: getTerminalTheme(appState.preferences.theme ?? 'dark'),
-    fontSize: 14,
+    fontSize: getEffectiveTerminalFontSize(),
     fontFamily: "'JetBrains Mono', 'Fira Code', 'SF Mono', Menlo, monospace",
     cursorBlink: true,
     allowProposedApi: true,
@@ -253,6 +254,15 @@ export function applyThemeToAllTerminals(theme: 'dark' | 'light'): void {
   for (const instance of instances.values()) {
     instance.terminal.options.theme = termTheme;
   }
+}
+
+/** Apply a font size to every session terminal and refit the visible ones. */
+export function applyFontSizeToAllTerminals(fontSize: number): void {
+  for (const instance of instances.values()) {
+    applyXtermFontSize(instance.terminal, fontSize);
+  }
+  // Hidden panes are fitted when renderLayout() next shows them.
+  fitAllVisible();
 }
 
 export function setPendingPrompt(sessionId: string, prompt: string): void {

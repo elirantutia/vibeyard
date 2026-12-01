@@ -6,6 +6,7 @@ import { getTerminalTheme } from '../terminal-theme.js';
 import { FitAddon } from '@xterm/addon-fit';
 import type { ShareMode } from '../../shared/sharing-types.js';
 import { appState } from '../state.js';
+import { getEffectiveTerminalFontSize, applyXtermFontSize } from '../terminal-font-size.js';
 import { attachCopyOnSelect, initTerminalRenderer, releaseTerminalRenderer } from './terminal-utils.js';
 
 interface RemoteTerminalInstance {
@@ -58,7 +59,7 @@ export function createRemoteTerminalPane(
 
   const terminal = new Terminal({
     theme: getTerminalTheme(appState.preferences.theme ?? 'dark'),
-    fontSize: 14,
+    fontSize: getEffectiveTerminalFontSize(),
     fontFamily: "'JetBrains Mono', 'Fira Code', 'SF Mono', Menlo, monospace",
     cursorBlink: mode === 'readwrite',
     allowProposedApi: true,
@@ -173,6 +174,16 @@ export function applyThemeToAllRemoteTerminals(theme: 'dark' | 'light'): void {
   const termTheme = getTerminalTheme(theme);
   for (const instance of instances.values()) {
     instance.terminal.options.theme = termTheme;
+  }
+}
+
+/**
+ * Apply a font size to every remote terminal. No refit: a remote pane mirrors
+ * the host's cols/rows, so its grid must not follow the local font size.
+ */
+export function applyFontSizeToAllRemoteTerminals(fontSize: number): void {
+  for (const instance of instances.values()) {
+    applyXtermFontSize(instance.terminal, fontSize);
   }
 }
 
