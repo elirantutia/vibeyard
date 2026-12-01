@@ -13,12 +13,28 @@ vi.mock('fs', () => ({
   },
 }));
 
+vi.mock('./store', () => ({
+  loadState: vi.fn(),
+}));
+
 import { execFile } from 'child_process';
 import { readFileSync, promises as fsPromises } from 'fs';
 import * as path from 'path';
-import { getGitStatus, getGitFiles, getGitDiff, getGitWorktrees, gitDiscardFile } from './git-status';
+import {
+  getGitStatus,
+  getGitFiles,
+  getGitDiff,
+  getGitWorktrees,
+  gitDiscardFile,
+  resolveWorktreeDestination,
+  createGitWorktree,
+  isPathWithinKnownLinkedWorktree,
+  clearWorktreeRootsCache,
+} from './git-status';
+import { loadState } from './store';
 
 const mockExecFile = vi.mocked(execFile);
+const mockLoadState = vi.mocked(loadState);
 const mockReadFileSync = vi.mocked(readFileSync);
 const mockRm = vi.mocked(fsPromises.rm);
 
@@ -341,5 +357,98 @@ describe('getGitWorktrees', () => {
 
     expect(worktrees).toHaveLength(1);
     expect(worktrees[0].path).toBe('/repo');
+  });
+});
+
+describe('resolveWorktreeDestination', () => {
+  it('makes a bare folder name a sibling of the repo root', () => {
+    expect(resolveWorktreeDestination(path.join('/code', 'repo'), 'repo-feature'))
+      .toBe(path.join('/code', 'repo-feature'));
+  });
+
+  it('keeps an absolute path', () => {
+    const abs = path.resolve('/elsewhere', 'wt');
+    expect(resolveWorktreeDestination(path.join('/code', 'repo'), abs)).toBe(abs);
+  });
+
+  it('returns an empty string for a blank path', () => {
+    expect(resolveWorktreeDestination('/code/repo', '   ')).toBe('');
+  });
+});
+
+describe('createGitWorktree', () => {
+  it('runs git worktree add with -b when a new branch is given', async () => {
+    const repo = path.join('/code', 'repo');
+    simulateExecFile(null, '');
+    await createGitWorktree(repo, 'repo-feature', ' feature ');
+    expect(mockExecFile).toHaveBeenCalledWith(
+      'git',
+      ['worktree', 'add', '-b', 'feature', path.join('/code', 'repo-feature'), 'HEAD'],
+      { cwd: repo, timeout: 120_000 },
+      expect.any(Function),
+    );
+  });
+
+  it('omits -b without a branch name', async () => {
+    const repo = path.join('/code', 'repo');
+    simulateExecFile(null, '');
+    await createGitWorktree(repo, 'repo-feature');
+    expect(mockExecFile.mock.calls[0][1]).toEqual(['worktree', 'add', path.join('/code', 'repo-feature'), 'HEAD']);
+  });
+
+  it('rejects a blank worktree path without calling git', async () => {
+    await expect(createGitWorktree('/code/repo', '  ')).rejects.toThrow('Worktree path is required');
+    expect(mockExecFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('isPathWithinKnownLinkedWorktree', () => {
+  const porcelain = [
+    'worktree /repo',
+    'HEAD abc123',
+    'branch refs/heads/main',
+    '',
+    'worktree /repo-feature',
+    'HEAD def456',
+    'branch refs/heads/feature',
+    '',
+  ].join('\n');
+
+  beforeEach(() => {
+    clearWorktreeRootsCache();
+    mockLoadState.mockReturnValue({ projects: [{ path: '/repo' }] } as ReturnType<typeof loadState>);
+  });
+
+  it('is false before the worktrees of a project have been listed', () => {
+    expect(isPathWithinKnownLinkedWorktree(path.resolve('/repo-feature', 'src', 'a.ts'))).toBe(false);
+  });
+
+  it('allows the root of a linked worktree and files under it', async () => {
+    simulateExecFile(null, porcelain);
+    await getGitWorktrees('/repo');
+    expect(isPathWithinKnownLinkedWorktree(path.resolve('/repo-feature'))).toBe(true);
+    expect(isPathWithinKnownLinkedWorktree(path.resolve('/repo-feature', 'src', 'a.ts'))).toBe(true);
+  });
+
+  it('rejects a sibling directory that merely shares the worktree prefix', async () => {
+    simulateExecFile(null, porcelain);
+    await getGitWorktrees('/repo');
+    expect(isPathWithinKnownLinkedWorktree(path.resolve('/repo-feature-secrets', 'a.ts'))).toBe(false);
+    expect(isPathWithinKnownLinkedWorktree(path.resolve('/elsewhere', 'a.ts'))).toBe(false);
+  });
+
+  it('ignores worktrees listed for a path that is not a known project', async () => {
+    mockLoadState.mockReturnValue({ projects: [{ path: '/other' }] } as ReturnType<typeof loadState>);
+    simulateExecFile(null, porcelain);
+    await getGitWorktrees('/repo');
+    expect(isPathWithinKnownLinkedWorktree(path.resolve('/repo-feature', 'a.ts'))).toBe(false);
+  });
+
+  it('forgets the roots when listing worktrees fails', async () => {
+    simulateExecFile(null, porcelain);
+    await getGitWorktrees('/repo');
+    simulateExecFile(new Error('not a git repo') as ExecFileException, '');
+    await getGitWorktrees('/repo');
+    expect(isPathWithinKnownLinkedWorktree(path.resolve('/repo-feature', 'a.ts'))).toBe(false);
   });
 });
