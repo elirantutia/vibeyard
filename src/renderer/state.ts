@@ -3,6 +3,7 @@ import type { SessionRecord, ProjectRecord, Preferences, PersistedState, Archive
 import { getProviderCapabilities, getProviderAvailabilitySnapshot } from './provider-availability.js';
 import { basename } from '../shared/platform.js';
 import { isCliSession } from './session-utils.js';
+import { resolveCliSessionPtyCwd } from './session-pty-cwd.js';
 import { archiveSession as archiveSessionPure } from './state/session-archive.js';
 import {
   buildResumedSession,
@@ -248,6 +249,77 @@ class AppState {
     this.emit('sidebar-toggled');
   }
 
+  // --- Git worktree per terminal tab ---
+
+  /**
+   * Set which git worktree this terminal tab uses. null clears path and user pin (PTY sync).
+   * Pass `{ userPinned: true }` when the user chose a worktree from the menu.
+   */
+  setSessionGitWorktree(
+    projectId: string,
+    sessionId: string,
+    worktreePath: string | null,
+    opts?: { userPinned?: boolean },
+  ): void {
+    const project = this.state.projects.find((p) => p.id === projectId);
+    const session = project?.sessions.find((s) => s.id === sessionId);
+    if (!project || !session) return;
+    if (worktreePath === null || worktreePath === '') {
+      delete session.gitWorktreePath;
+      delete session.gitWorktreeUserPinned;
+    } else {
+      session.gitWorktreePath = worktreePath;
+      if (opts?.userPinned) {
+        session.gitWorktreeUserPinned = true;
+      } else {
+        delete session.gitWorktreeUserPinned;
+      }
+    }
+    this.persist();
+    this.emit('session-changed');
+  }
+
+  /** Drop tab worktree paths/pins that no longer match an existing worktree. */
+  pruneStaleSessionGitWorktrees(projectId: string, validPaths: Set<string>): void {
+    const project = this.state.projects.find((p) => p.id === projectId);
+    if (!project) return;
+    const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '');
+    const normalizedValid = new Set([...validPaths].map(norm));
+    let changed = false;
+    for (const s of project.sessions) {
+      if (!s.gitWorktreePath) continue;
+      if (!normalizedValid.has(norm(s.gitWorktreePath))) {
+        delete s.gitWorktreePath;
+        delete s.gitWorktreeUserPinned;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.persist();
+      this.emit('session-changed');
+    }
+  }
+
+  /**
+   * Update git worktree from PTY cwd detection. Does not emit `session-changed`
+   * (caller refreshes git UI); a user-pinned worktree is never overridden.
+   */
+  syncSessionGitWorktreeFromDetect(projectId: string, sessionId: string, worktreePath: string | null): void {
+    const project = this.state.projects.find((p) => p.id === projectId);
+    const session = project?.sessions.find((s) => s.id === sessionId);
+    if (!project || !session || session.gitWorktreeUserPinned) return;
+    const norm = (p: string | undefined) => (p ?? '').replace(/\\/g, '/').replace(/\/+$/, '');
+    const next = worktreePath && worktreePath !== '' ? worktreePath : undefined;
+    const cur = session.gitWorktreePath;
+    if (norm(cur) === norm(next) || (!cur && !next)) return;
+    if (next) {
+      session.gitWorktreePath = next;
+    } else {
+      delete session.gitWorktreePath;
+    }
+    this.persist();
+  }
+
   get discussionsLastSeen(): string | undefined {
     return this.state.discussionsLastSeen;
   }
@@ -393,6 +465,15 @@ class AppState {
       profileId: pinnedProfileId,
       envVars: envVars ?? project.defaultEnv,
     });
+    // A new tab inherits the active terminal tab's worktree (and pin) so "open
+    // another session here" lands in the same checkout.
+    const activeSession = project.sessions.find((s) => s.id === project.activeSessionId);
+    if (activeSession && !activeSession.type && activeSession.gitWorktreePath) {
+      session.gitWorktreePath = activeSession.gitWorktreePath;
+      if (activeSession.gitWorktreeUserPinned) {
+        session.gitWorktreeUserPinned = true;
+      }
+    }
     attachSessionToProject(project, session, { addToSwarm: true });
     this.commitNewSession(projectId, session);
     return session;
@@ -777,14 +858,23 @@ class AppState {
    * that was never prompted has an id but no transcript and would fail to resume.
    */
   private isArchivable(session: SessionRecord, project: ProjectRecord): boolean {
-    if (!session.cliSessionId) return false;
+    const cliSessionId = session.cliSessionId;
+    if (!cliSessionId) return false;
     const providerId = session.providerId ?? 'claude';
-    return window.vibeyard.session.transcriptExistsSync(
-      providerId,
-      session.cliSessionId,
-      project.path,
-      this.profileConfigDir(providerId, session.profileId),
-    );
+    const configDir = this.profileConfigDir(providerId, session.profileId);
+    return this.transcriptCwds(project, session).some((cwd) =>
+      window.vibeyard.session.transcriptExistsSync(providerId, cliSessionId, cwd, configDir));
+  }
+
+  /**
+   * Directories a session's transcript may be filed under. Claude keys transcripts
+   * by the cwd the CLI was spawned in, so a tab living in a linked worktree stores
+   * its transcript under that worktree, not the project root. The root stays as a
+   * fallback for a tab that was pinned to a worktree after it had been spawned.
+   */
+  private transcriptCwds(project: ProjectRecord, session: Pick<SessionRecord, 'type' | 'gitWorktreePath'>): string[] {
+    const cwd = resolveCliSessionPtyCwd(project.path, session);
+    return cwd === project.path ? [cwd] : [cwd, project.path];
   }
 
   private archiveSession(project: ProjectRecord, session: SessionRecord): void {
@@ -849,12 +939,12 @@ class AppState {
     const archived = project.sessionHistory?.find((a) => a.id === archivedSessionId);
     if (!archived || !archived.cliSessionId) return undefined;
 
-    const exists = await window.vibeyard.session.transcriptExists(
-      archived.providerId,
-      archived.cliSessionId,
-      project.path,
-      this.profileConfigDir(archived.providerId, archived.profileId),
-    );
+    const configDir = this.profileConfigDir(archived.providerId, archived.profileId);
+    let exists = false;
+    for (const cwd of this.transcriptCwds(project, { gitWorktreePath: archived.gitWorktreePath })) {
+      exists = await window.vibeyard.session.transcriptExists(archived.providerId, archived.cliSessionId, cwd, configDir);
+      if (exists) break;
+    }
     if (!exists) {
       this.removeHistoryEntry(projectId, archivedSessionId);
       return undefined;

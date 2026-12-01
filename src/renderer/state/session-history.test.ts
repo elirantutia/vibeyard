@@ -726,6 +726,61 @@ describe('resumeFromHistorySafe()', () => {
   });
 });
 
+describe('transcript lookup for a tab in a linked worktree', () => {
+  // Claude files a transcript under the cwd the CLI was spawned in, so a tab
+  // living in a linked worktree has none under the project root.
+  const onlyUnder = (dir: string) => (_provider: string, _cliId: string, cwd: string) => cwd === dir;
+
+  function closeWorktreeTab(transcriptDir: string) {
+    mockTranscriptExistsSync.mockImplementation(onlyUnder(transcriptDir));
+    const project = addProject('Test', '/repo');
+    const session = appState.addSession(project.id, 'S1')!;
+    appState.setSessionGitWorktree(project.id, session.id, '/repo-wt', { userPinned: true });
+    activateSession(project.id, session.id, 'cli-wt');
+    appState.removeSession(project.id, session.id);
+    return project;
+  }
+
+  it('archives a closed tab whose transcript is under its worktree', () => {
+    const project = closeWorktreeTab('/repo-wt');
+    const history = appState.getSessionHistory(project.id);
+    expect(history).toHaveLength(1);
+    expect(history[0].gitWorktreePath).toBe('/repo-wt');
+  });
+
+  it('still archives a tab pinned after it was spawned in the project root', () => {
+    const project = closeWorktreeTab('/repo');
+    expect(appState.getSessionHistory(project.id)).toHaveLength(1);
+  });
+
+  it('checks only the project root for a tab without a worktree', () => {
+    const project = addProject('Test', '/repo');
+    const session = appState.addSession(project.id, 'S1')!;
+    activateSession(project.id, session.id, 'cli-root');
+    mockTranscriptExistsSync.mockClear();
+    appState.removeSession(project.id, session.id);
+    expect(mockTranscriptExistsSync.mock.calls.map((c) => c[2])).toEqual(['/repo']);
+  });
+
+  it('resumes from history when the transcript is under the worktree', async () => {
+    const project = closeWorktreeTab('/repo-wt');
+    mockTranscriptExists.mockImplementation(async (...args: [string, string, string]) => onlyUnder('/repo-wt')(...args));
+    const archived = appState.getSessionHistory(project.id)[0];
+    const resumed = await appState.resumeFromHistorySafe(project.id, archived.id);
+    expect(resumed?.gitWorktreePath).toBe('/repo-wt');
+    expect(appState.getSessionHistory(project.id)).toHaveLength(1);
+  });
+
+  it('drops the entry only when the transcript is in neither directory', async () => {
+    const project = closeWorktreeTab('/repo-wt');
+    mockTranscriptExists.mockResolvedValue(false);
+    const archived = appState.getSessionHistory(project.id)[0];
+    expect(await appState.resumeFromHistorySafe(project.id, archived.id)).toBeUndefined();
+    expect(mockTranscriptExists.mock.calls.map((c) => c[2])).toEqual(['/repo-wt', '/repo']);
+    expect(appState.getSessionHistory(project.id)).toHaveLength(0);
+  });
+});
+
 describe('renameSession() history sync', () => {
   it('updates matching history entry name on rename', () => {
     const project = addProject();
