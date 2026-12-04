@@ -97,7 +97,7 @@ export async function promptNewSession(onCreated?: (session: SessionRecord) => v
       id: 'provider',
       type: 'select',
       defaultValue: effectiveProvider,
-      onSelectChange: (value) => setProfileFieldVisible(value === 'claude'),
+      onSelectChange: (value) => setProfileFieldVisible(value === 'claude' && !project.remoteHost),
       options: providers.map(p => {
         const available = availabilityMap.get(p.id);
         return { value: p.id, label: available ? p.displayName : t('tab.newSessionModal.providerNotInstalled', { name: p.displayName }), disabled: !available };
@@ -133,23 +133,29 @@ export async function promptNewSession(onCreated?: (session: SessionRecord) => v
       }
     }
 
+    const providerId = (values['provider'] || 'claude') as ProviderId;
+    // Remote (SSH) projects run only Claude Code on their host.
+    if (project.remoteHost && providerId !== 'claude') {
+      setModalError('provider', t('tab.newSessionModal.remoteClaudeOnly'));
+      return;
+    }
+
     closeModal();
     const args = values['session-args']?.trim() || undefined;
     const keepArgs = values['keep-args'] === 'true';
     project.defaultArgs = keepArgs ? (args || undefined) : undefined;
     const keepEnv = values['keep-env'] === 'true';
     project.defaultEnv = keepEnv ? (envVars || undefined) : undefined;
-    const providerId = (values['provider'] || 'claude') as ProviderId;
-    // Profiles only apply to Claude; ignore the field for other providers.
-    const profileId = providerId === 'claude' ? (values['profile'] || undefined) : undefined;
+    // Profiles only apply to local Claude sessions; ignore the field otherwise.
+    const profileId = providerId === 'claude' && !project.remoteHost ? (values['profile'] || undefined) : undefined;
     const session = appState.addSession(project.id, name, args, providerId, profileId, envVars);
     if (session && onCreated) onCreated(session);
   });
 
-  // Profiles only apply to Claude — hide the field when the dialog opens
-  // defaulted to a non-Claude provider. The provider select's onSelectChange
-  // keeps it in sync as the user switches.
-  if (claudeProfiles.length > 0) setProfileFieldVisible(effectiveProvider === 'claude');
+  // Profiles only apply to local Claude sessions — hide the field when the
+  // dialog opens defaulted to a non-Claude provider or for a remote project.
+  // The provider select's onSelectChange keeps it in sync as the user switches.
+  if (claudeProfiles.length > 0) setProfileFieldVisible(effectiveProvider === 'claude' && !project.remoteHost);
 }
 
 /** Toggle the Profile field's wrapper in the open New Session modal. */

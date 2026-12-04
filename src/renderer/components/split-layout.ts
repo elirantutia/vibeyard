@@ -230,7 +230,7 @@ function onSessionAdded(data: unknown): void {
     // Create and spawn immediately
     const cliProviderId = (session.providerId as ProviderId) || 'claude';
     const configDir = sessionConfigDir(session, cliProviderId);
-    createTerminalPane(session.id, project.path, session.cliSessionId, !!session.cliSessionId, session.args || '', cliProviderId, project.id, session.envVars || '', configDir);
+    createTerminalPane(session.id, project.path, session.cliSessionId, !!session.cliSessionId, session.args || '', cliProviderId, project.id, session.envVars || '', configDir, project.remoteHost);
     const pending = appState.consumePendingInitialPrompt(project.id, session.id);
     if (pending) {
       setPendingPrompt(session.id, pending);
@@ -340,7 +340,7 @@ export function renderLayout(): void {
       if (!getTerminalInstance(session.id)) {
         const cliProviderId = session.providerId || 'claude';
         const configDir = sessionConfigDir(session, cliProviderId);
-        createTerminalPane(session.id, project.path, session.cliSessionId, !!session.cliSessionId, session.args || '', cliProviderId, project.id, session.envVars || '', configDir);
+        createTerminalPane(session.id, project.path, session.cliSessionId, !!session.cliSessionId, session.args || '', cliProviderId, project.id, session.envVars || '', configDir, project.remoteHost);
       }
     }
   }

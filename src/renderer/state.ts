@@ -318,7 +318,7 @@ class AppState {
     this.emit('project-changed');
   }
 
-  addProject(name: string, path: string, defaultProfileId?: string): ProjectRecord {
+  addProject(name: string, path: string, defaultProfileId?: string, remoteHost?: string): ProjectRecord {
     const project: ProjectRecord = {
       id: crypto.randomUUID(),
       name,
@@ -328,6 +328,7 @@ class AppState {
       layout: { mode: 'tabs', splitPanes: [], splitDirection: 'horizontal' },
       board: createDefaultBoard(),
       defaultProfileId,
+      ...(remoteHost ? { remoteHost } : {}),
     };
     this.state.projects.push(project);
     this.state.activeProjectId = project.id;
@@ -384,8 +385,11 @@ class AppState {
     const cliProviderId = resolveCliProvider(this.state.preferences, providerId);
     // Pin the effective profile (explicit > project default > global default,
     // provider-matched) onto the session at creation so it stays sticky — resume
-    // must reuse the same config dir even if a default changes later.
-    const pinnedProfileId = resolveProfile({ profileId }, project, this.state.preferences, cliProviderId, this.profiles)?.id;
+    // must reuse the same config dir even if a default changes later. A remote
+    // session never gets one: profiles relocate the *local* CLAUDE_CONFIG_DIR.
+    const pinnedProfileId = project.remoteHost
+      ? undefined
+      : resolveProfile({ profileId }, project, this.state.preferences, cliProviderId, this.profiles)?.id;
     const session = buildCliSession({
       name,
       providerId: cliProviderId,
@@ -411,7 +415,9 @@ class AppState {
     if (!project) return undefined;
     const previousActive = project.activeSessionId;
     const cliProviderId = resolveCliProvider(this.state.preferences, opts.providerId);
-    const pinnedProfileId = resolveProfile({ profileId: opts.profileId }, project, this.state.preferences, cliProviderId, this.profiles)?.id;
+    const pinnedProfileId = project.remoteHost
+      ? undefined
+      : resolveProfile({ profileId: opts.profileId }, project, this.state.preferences, cliProviderId, this.profiles)?.id;
     const name = opts.name.slice(0, MAX_SESSION_NAME_LENGTH);
     const session: SessionRecord = {
       ...buildCliSession({
@@ -778,6 +784,7 @@ class AppState {
    */
   private isArchivable(session: SessionRecord, project: ProjectRecord): boolean {
     if (!session.cliSessionId) return false;
+    if (project.remoteHost) return true; // transcript lives on the SSH host
     const providerId = session.providerId ?? 'claude';
     return window.vibeyard.session.transcriptExistsSync(
       providerId,
@@ -848,6 +855,8 @@ class AppState {
 
     const archived = project.sessionHistory?.find((a) => a.id === archivedSessionId);
     if (!archived || !archived.cliSessionId) return undefined;
+    // The transcript lives on the SSH host; there is no local file to check.
+    if (project.remoteHost) return this.resumeFromHistory(projectId, archivedSessionId);
 
     const exists = await window.vibeyard.session.transcriptExists(
       archived.providerId,
@@ -897,6 +906,9 @@ class AppState {
 
     const resolved = resolveResumeSource(project, source);
     if (!resolved) return undefined;
+    // The handoff reads the source transcript from the local disk; it is on
+    // the SSH host for a remote project.
+    if (project.remoteHost) return undefined;
 
     // The source transcript lives under its profile's config dir (if any), so
     // pass it through to locate the right .jsonl when building the handoff.

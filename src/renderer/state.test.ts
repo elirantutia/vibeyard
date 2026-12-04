@@ -460,6 +460,18 @@ describe('addSession()', () => {
     const session = appState.addSession(project.id, 'S1', undefined, 'claude', 'prof-2')!;
     expect(session.profileId).toBeUndefined();
   });
+
+  it('never pins a profile in a remote (SSH) project', () => {
+    const project = appState.addProject('Remote', '/srv/app', 'prof-3', 'dev-box');
+    appState.profiles.push({ id: 'prof-3', name: 'Work', providerId: 'claude', configDir: '/z', managed: true, createdAt: 0 });
+    expect(project.remoteHost).toBe('dev-box');
+    expect(appState.addSession(project.id, 'S1', undefined, 'claude', 'prof-3')!.profileId).toBeUndefined();
+    expect(appState.addSession(project.id, 'S2')!.profileId).toBeUndefined();
+  });
+
+  it('leaves remoteHost off a local project', () => {
+    expect('remoteHost' in addProject()).toBe(false);
+  });
 });
 
 describe('addPlanSession()', () => {
