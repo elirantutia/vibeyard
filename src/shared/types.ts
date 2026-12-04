@@ -291,6 +291,12 @@ export interface ProjectRecord {
   readinessHistory?: ReadinessSnapshot[];
   overviewLayout?: OverviewLayout;
   githubLastSeen?: Record<string, string>;
+  /**
+   * SSH destination (ssh_config alias or user@host). When set, `path` is a
+   * directory on that host and every CLI session runs there via `ssh -t`
+   * (see src/main/remote-ssh.ts). Local-filesystem features are disabled.
+   */
+  remoteHost?: string;
 }
 
 // --- Overview Widgets ---

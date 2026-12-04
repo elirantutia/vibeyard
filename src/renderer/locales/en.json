@@ -60,7 +60,12 @@
       "pathPlaceholder": "/path/to/project",
       "browseButton": "Browse",
       "defaultProfileLabel": "Default profile",
-      "directoryNotExist": "Directory does not exist"
+      "directoryNotExist": "Directory does not exist",
+      "remoteHostLabel": "Run on (SSH host from ~/.ssh/config)",
+      "remoteHostInvalid": "Invalid SSH host",
+      "remoteCheckFailed": "Remote directory check failed: {error}",
+      "remoteHostLocal": "This computer (local)",
+      "remotePathPlaceholder": "~/path/to/project"
     },
     "projectSettings": {
       "title": "Project Settings",
@@ -131,7 +136,8 @@
       "providerNotInstalled": "{name} (not installed)",
       "profileLabel": "Profile",
       "title": "New Session",
-      "envError": "Use KEY=VALUE — invalid line: {line}"
+      "envError": "Use KEY=VALUE — invalid line: {line}",
+      "remoteClaudeOnly": "SSH sessions currently support only Claude Code"
     },
     "newMcpInspector": {
       "defaultName": "Inspector {num}"
