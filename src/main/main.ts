@@ -14,7 +14,7 @@ import { stopGitWatcher } from './git-watcher';
 import { stopAllFileWatchers } from './file-watcher';
 import { checkPythonAvailable } from './prerequisites';
 import { isMac } from './platform';
-import { isCloseConfirmed, setCloseConfirmed } from './close-state';
+import { isCloseConfirmed, requestConfirmClose as requestConfirmCloseFor, watchRendererHealth } from './close-state';
 import { isHttpUrl } from '../shared/url';
 
 // Before anything spawns: never pass a parent Vibeyard tab's ctl identity on.
@@ -23,13 +23,7 @@ stripInheritedCtlEnv();
 let mainWindow: BrowserWindow | null = null;
 
 function requestConfirmClose(): void {
-  const win = BrowserWindow.getAllWindows()[0];
-  if (win && !win.isDestroyed()) {
-    win.webContents.send('app:confirmClose');
-  } else {
-    setCloseConfirmed(true);
-    app.quit();
-  }
+  requestConfirmCloseFor(BrowserWindow.getAllWindows()[0], () => app.quit());
 }
 
 function createWindow(): void {
@@ -103,6 +97,8 @@ function createWindow(): void {
     getCtlServer()?.failPending();
     getCtlServer()?.onRendererGone();
   });
+  // A crashed or hung renderer can't confirm a close, so quitting must not wait on it.
+  watchRendererHealth(mainWindow.webContents);
   mainWindow.webContents.on('did-stop-loading', () => {
     if (!navigatedSinceLoadStart) getCtlServer()?.onRendererReady();
   });
