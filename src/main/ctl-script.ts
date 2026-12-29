@@ -55,6 +55,8 @@ def build_parser():
     r.add_argument("name")
     c = sub.add_parser("close")
     c.add_argument("session_id")
+    f = sub.add_parser("focus")
+    f.add_argument("session_id", nargs="?", help="defaults to the calling tab")
     l = sub.add_parser("list")
     l.add_argument("--project")
     l.add_argument("--mine", action="store_true")
@@ -85,6 +87,8 @@ def to_command(a):
         return {"action": "rename", "sessionId": a.session_id, "name": a.name}
     if a.action == "close":
         return {"action": "close", "sessionId": a.session_id}
+    if a.action == "focus":
+        return {"action": "focus"} if a.session_id is None else {"action": "focus", "sessionId": a.session_id}
     if a.action == "list":
         cmd = {"action": "list"}
         if a.project is not None:
@@ -92,7 +96,7 @@ def to_command(a):
         if a.mine:
             cmd["mine"] = True
         return cmd
-    fail("invalid_request", "missing command: new-session, rename, close or list")
+    fail("invalid_request", "missing command: new-session, rename, close, focus or list")
 
 def timeout_seconds():
     try:

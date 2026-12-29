@@ -14,6 +14,11 @@ const deps: CtlHandlerDeps = {
   renameSession: (projectId, sessionId, name, userRenamed) => appState.renameSession(projectId, sessionId, name, userRenamed),
   closeSessionWithConfirm,
   needsCloseConfirmation,
+  focusSession: (projectId, sessionId) => {
+    // Project first: its project-changed handler renders whichever tab was last active there.
+    if (appState.activeProjectId !== projectId) appState.setActiveProject(projectId);
+    appState.setActiveSession(projectId, sessionId);
+  },
   hookStatus: (id) => getStatus(id),
   terminalState: (id) => {
     const t = getTerminalInstance(id);

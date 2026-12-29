@@ -11,6 +11,7 @@ export interface CtlHandlerDeps {
   addExternalSession(projectId: string, opts: ExternalSessionOpts): SessionRecord | undefined;
   renameSession(projectId: string, sessionId: string, name: string, userRenamed: boolean): void;
   closeSessionWithConfirm(projectId: string, sessionId: string): void;
+  focusSession(projectId: string, sessionId: string): void;
   needsCloseConfirmation(sessionId: string): boolean;
   hookStatus(sessionId: string): string;
   terminalState(sessionId: string): { spawned: boolean; exited: boolean } | undefined;
@@ -97,6 +98,14 @@ export function handleCtlCommand(deps: CtlHandlerDeps, callerId: string, command
       const awaiting = deps.needsCloseConfirmation(found.session.id);
       deps.closeSessionWithConfirm(found.project.id, found.session.id);
       return { ok: true, result: { state: awaiting ? 'awaiting_confirmation' : 'closed' } };
+    }
+    case 'focus': {
+      const sessionId = command.sessionId ?? callerId;
+      const found = findSession(deps, sessionId);
+      if (!found) return ctlError('unknown_session', `no session '${sessionId}'`);
+      if (!owns(callerId, found.session)) return ctlError('not_owner', 'a tab can only focus itself and tabs it created');
+      deps.focusSession(found.project.id, found.session.id);
+      return { ok: true, result: { sessionId: found.session.id, projectId: found.project.id } };
     }
     case 'list': {
       let projects = deps.projects();

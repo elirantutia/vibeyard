@@ -30,6 +30,7 @@ beforeEach(() => {
       if (s) s.name = name;
     }),
     closeSessionWithConfirm: vi.fn(),
+    focusSession: vi.fn(),
     needsCloseConfirmation: vi.fn((id: string) => hook[id] === 'working'),
     hookStatus: (id) => hook[id] ?? 'idle',
     terminalState: (id) => term[id],
@@ -88,6 +89,20 @@ describe('new-session', () => {
 
   it('returns unknown_project when the caller no longer exists and no project is given', () => {
     expect(handleCtlCommand(deps, 'ghost', { action: 'new-session', name: 'n' })).toMatchObject({ ok: false, error: { code: 'unknown_project' } });
+  });
+});
+
+describe('focus', () => {
+  it('focuses the calling tab by default, and an owned tab by id', () => {
+    expect(handleCtlCommand(deps, 'other', { action: 'focus' })).toEqual({ ok: true, result: { sessionId: 'other', projectId: 'p2' } });
+    expect(handleCtlCommand(deps, 'tl', { action: 'focus', sessionId: 'w1' }).ok).toBe(true);
+    expect(vi.mocked(deps.focusSession).mock.calls).toEqual([['p2', 'other'], ['p1', 'w1']]);
+  });
+
+  it('refuses tabs the caller does not own and unknown tabs', () => {
+    expect(handleCtlCommand(deps, 'tl', { action: 'focus', sessionId: 'mine-human' })).toMatchObject({ ok: false, error: { code: 'not_owner' } });
+    expect(handleCtlCommand(deps, 'tl', { action: 'focus', sessionId: 'nope' })).toMatchObject({ ok: false, error: { code: 'unknown_session' } });
+    expect(deps.focusSession).not.toHaveBeenCalled();
   });
 });
 

@@ -19,6 +19,9 @@ vi.mock('./state.js', () => ({
     on: vi.fn((evt: string, cb: () => void) => { listeners[evt] = cb; }),
     addExternalSession: vi.fn(),
     renameSession: vi.fn(),
+    activeProjectId: 'p1',
+    setActiveProject: vi.fn(),
+    setActiveSession: vi.fn(),
   },
 }));
 vi.mock('./session-close.js', () => ({ closeSessionWithConfirm: vi.fn(), needsCloseConfirmation: vi.fn(() => false) }));
@@ -27,6 +30,7 @@ vi.mock('./components/terminal-pane.js', () => ({ getTerminalInstance: vi.fn(() 
 vi.mock('./provider-availability.js', () => ({ getProviderCapabilities: vi.fn(() => ({})) }));
 
 import { initCtlBridge } from './ctl-bridge';
+import { appState } from './state.js';
 import { getTerminalInstance } from './components/terminal-pane.js';
 
 beforeEach(() => { vi.clearAllMocks(); prefs.externalControlEnabled = false; projectsList = []; profilesList = []; });
@@ -50,6 +54,16 @@ describe('initCtlBridge', () => {
     expect(ctl.reply).toHaveBeenCalledWith('req-1', { ok: true, result: [] });
     listeners.command('req-2', 'caller', { action: 'bogus' });
     expect(ctl.reply).toHaveBeenLastCalledWith('req-2', expect.objectContaining({ ok: false, error: expect.objectContaining({ code: 'invalid_request' }) }));
+  });
+
+  it('focus switches project only when the tab is in another one', () => {
+    projectsList = [{ id: 'p1', path: '/p', sessions: [{ id: 's1' }] }, { id: 'p2', path: '/q', sessions: [{ id: 's2' }] }];
+    initCtlBridge();
+    listeners.command('req-1', 's1', { action: 'focus' });
+    expect(appState.setActiveProject).not.toHaveBeenCalled();
+    listeners.command('req-2', 's2', { action: 'focus' });
+    expect(appState.setActiveProject).toHaveBeenCalledWith('p2');
+    expect(vi.mocked(appState.setActiveSession).mock.calls).toEqual([['p1', 's1'], ['p2', 's2']]);
   });
 
   it('turns a throwing dependency into invalid_request with the exception message', () => {

@@ -20,6 +20,7 @@ export type CtlCommand =
   | { action: 'new-session'; name: string; project?: string; prompt?: string; provider?: string; profile?: string; focus?: boolean }
   | { action: 'rename'; sessionId: string; name: string }
   | { action: 'close'; sessionId: string }
+  | { action: 'focus'; sessionId?: string }
   | { action: 'list'; project?: string; mine?: boolean };
 
 export type CtlResult =
@@ -96,6 +97,8 @@ function parseCommand(c: Record<string, unknown>): CtlCommand {
       };
     case 'close':
       return { action: 'close', sessionId: str(c, 'sessionId', { required: true, max: 128, nonBlank: true })! };
+    case 'focus':
+      return defined({ action: 'focus' as const, sessionId: str(c, 'sessionId', { max: 128, nonBlank: true }) });
     case 'list':
       return defined({ action: 'list' as const, project: str(c, 'project', { max: 4096 }), mine: bool(c, 'mine') });
     default:
