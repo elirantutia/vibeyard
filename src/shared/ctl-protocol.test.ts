@@ -26,6 +26,11 @@ describe('parseCtlRequest', () => {
     expect(parseCtlRequest(req({ action: 'list', mine: true }))).toMatchObject({ ok: true, command: { action: 'list', mine: true } });
   });
 
+  it('accepts focus with and without a sessionId', () => {
+    expect(parseCtlRequest(req({ action: 'focus' }))).toMatchObject({ ok: true, command: { action: 'focus' } });
+    expect(parseCtlRequest(req({ action: 'focus', sessionId: 's1' }))).toMatchObject({ ok: true, command: { action: 'focus', sessionId: 's1' } });
+  });
+
   it.each([
     ['not json', '{'],
     ['wrong version', JSON.stringify({ v: 2, token: 't', command: { action: 'list' } })],
@@ -34,6 +39,7 @@ describe('parseCtlRequest', () => {
     ['empty name', req({ action: 'new-session', name: '   ' })],
     ['non-string name', req({ action: 'new-session', name: 5 })],
     ['missing sessionId', req({ action: 'close' })],
+    ['blank focus sessionId', req({ action: 'focus', sessionId: ' ' })],
     ['focus not boolean', req({ action: 'new-session', name: 'n', focus: 'yes' })],
     ['prompt too long', req({ action: 'new-session', name: 'n', prompt: 'x'.repeat(CTL_MAX_PROMPT_CHARS + 1) })],
   ])('rejects %s with invalid_request', (_label, raw) => {

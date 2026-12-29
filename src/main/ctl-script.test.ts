@@ -199,7 +199,7 @@ describe.skipIf(!hasPython())('vibeyard-ctl client', () => {
     expect(fs.readdirSync(dir)).toEqual(['.enabled']);
   });
 
-  it('maps rename, close and list --mine to commands', async () => {
+  it('maps rename, close, focus and list --mine to commands', async () => {
     fs.writeFileSync(path.join(dir, '.enabled'), '1');
     const stop = startResponder();
     const call = (args: string[]) => new Promise<unknown>((resolve) => {
@@ -210,6 +210,8 @@ describe.skipIf(!hasPython())('vibeyard-ctl client', () => {
     });
     expect(await call(['rename', 's1', 'new name'])).toEqual({ action: 'rename', sessionId: 's1', name: 'new name' });
     expect(await call(['close', 's1'])).toEqual({ action: 'close', sessionId: 's1' });
+    expect(await call(['focus'])).toEqual({ action: 'focus' });
+    expect(await call(['focus', 's1'])).toEqual({ action: 'focus', sessionId: 's1' });
     expect(await call(['list', '--mine'])).toEqual({ action: 'list', mine: true });
     stop();
   });
